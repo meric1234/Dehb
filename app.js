@@ -7,10 +7,10 @@
    ===================================================================== */
 'use strict';
 (() => {
-  const ON = window.ON;
+  const ON = window.ON || (window.ON = {});
   const { Store, Geo, LS } = ON;
   const $ = id => document.getElementById(id);
-  const esc = ON.esc;
+  const esc = ON.esc || (s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const GAP = 32;
   const dprOf = () => Math.min(window.devicePixelRatio || 1, 3);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -88,7 +88,8 @@
     history: null
   };
   let W = 0, H = 0, stageRect = { left: 0, top: 0 };
-  let penDown = false, penUpAt = 0, penHoverErase = false, active = null, cur = null, gizmo = null, lasso = null, hoverPt = null;
+  let penDown = false, penUpAt = 0, penHoverErase = false, spenSideWasDown = false;
+  let active = null, cur = null, gizmo = null, lasso = null, hoverPt = null;
   let laser = [], selectedObj = null, saving = false, metaDirty = false, saveTimer = 0;
   const dirtyPages = new Set();
   const assetURLs = new Map();
@@ -99,9 +100,10 @@
   const pageStrokes = i => app.pages[i] || (app.pages[i] = []);
   app.pageStrokes = pageStrokes;
   app.pageOrigin = i => app.layout[i] || { x: 0, y: 0, w: 0, h: 0 };
-  app.pdfScale = i => { const p = app.nb.pages[i]; return p && p.pw ? app.layout[i].w / p.pw : 1; };
+  app.pdfScale = i => { const p = app.nb?.pages?.[i]; return p && p.pw ? app.layout[i].w / p.pw : 1; };
   app.toast = (msg, ms = 1800) => {
-    const t = $('toast'); t.textContent = msg; t.classList.add('on');
+    const t = $('toast'); if (!t) return;
+    t.textContent = msg; t.classList.add('on');
     clearTimeout(app._toastT); app._toastT = setTimeout(() => t.classList.remove('on'), ms);
   };
   const fmtRel = t => {
@@ -117,9 +119,17 @@
 
   /* ================= Açılır pencereler ================= */
   app.openModal = id => { $(id)?.classList.add('on'); };
-  app.closeModal = id => { $(id)?.classList.remove('on'); };
+  app.closeModal = id => {
+    if (id === 'settingsDlg') applyUiTheme(ON.settings);
+    $(id)?.classList.remove('on');
+  };
   document.querySelectorAll('.modal').forEach(m => {
-    m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) { e.preventDefault(); m.classList.remove('on'); } });
+    m.addEventListener('click', e => {
+      if (e.target === m || e.target.closest('[data-close]')) {
+        e.preventDefault();
+        app.closeModal(m.id);
+      }
+    });
   });
   app.confirm = (title, msg, yes = 'Tamam') => new Promise(res => {
     $('cfT').textContent = title; $('cfMsg').textContent = msg; $('cfYes').textContent = yes;
@@ -131,6 +141,7 @@
     if (keep !== 'ai') ON.AI && ON.AI.close();
     if (keep !== 'pop') hidePop();
     if (keep !== 'timer' && $('timerPop')) $('timerPop').hidden = true;
+    if (keep !== 'mp3' && $('mp3Pop')) $('mp3Pop').hidden = true;
     if (keep === 'ai' && matchMedia('(max-width:820px)').matches) $('app').classList.add('side-closed');
   };
 
@@ -165,7 +176,7 @@
   }
   function fitWidth(keepY = false) {
     if (!app.nb) return;
-    if (isInfinite()) { if (!keepY) app.cam = { tx: 40, ty: 40, z: 1 }; return; }
+    if (isInfinite() || !app.docW) { if (!keepY) app.cam = { tx: 40, ty: 40, z: 1 }; return; }
     const z = clamp((W - 48) / app.docW, 0.25, 1.6);
     const cy = keepY ? (H / 2 - app.cam.ty) / app.cam.z : 0;
     app.cam.z = z; app.cam.tx = (W - app.docW * z) / 2;
@@ -177,6 +188,7 @@
   /* ================= Sayfa düzeni ================= */
   function computeLayout(nb) {
     if (nb.mode === 'infinite') return { layout: [{ x: 0, y: 0, w: 0, h: 0 }], docW: 0, docH: 0 };
+    if (!nb.pages || !nb.pages.length) nb.pages = [{ k: 'paper', w: ON.A4.w, h: ON.A4.h, v: 0 }];
     const maxW = Math.max(...nb.pages.map(p => p.w));
     const layout = []; let y = 0;
     for (const p of nb.pages) { layout.push({ x: (maxW - p.w) / 2, y, w: p.w, h: p.h }); y += p.h + GAP; }
@@ -202,7 +214,7 @@
     });
   }
   function pageAt(x, y) {
-    if (!app.nb || isInfinite()) return 0;
+    if (!app.nb || isInfinite() || !app.layout.length) return 0;
     const L = app.layout;
     let lo = 0, hi = L.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (L[m].y <= y) lo = m; else hi = m - 1; }
@@ -465,7 +477,7 @@
     if (del) {
       e.stopPropagation();
       const nb = app.notebooks.find(n => n.id === del.dataset.del);
-      if (await app.confirm('Defter silinsin mi?', `“${nb.title}” ve içindeki tüm çizimler kalıcı olarak silinir.`, 'Sil')) deleteNotebook(nb.id);
+      if (nb && await app.confirm('Defter silinsin mi?', `“${nb.title}” ve içindeki tüm çizimler kalıcı olarak silinir.`, 'Sil')) deleteNotebook(nb.id);
       return;
     }
     const it = e.target.closest('[data-n]'); if (!it) return;
@@ -609,7 +621,8 @@
       if (!(await Store.get('pdfs', hash))) await Store.put('pdfs', { hash, name: file.name, size: file.size, blob: new Blob([buf], { type: 'application/pdf' }) });
       engine = await new ON.PDFEngine().open(buf);
       const sizes = await engine.sizes((d, t) => app.toast(`Sayfalar ölçülüyor ${d}/${t}…`, 60000));
-      const k = ON.A4.w / sizes[0].w;
+      if (!sizes || !sizes.length) throw new Error('PDF içinde geçerli sayfa bulunamadı.');
+      const k = ON.A4.w / (sizes[0].w || ON.A4.w);
       const pages = sizes.map((s, i) => ({ k: 'pdf', n: i + 1, w: Math.round(s.w * k), h: Math.round(s.h * k), pw: s.w, ph: s.h, v: 0 }));
       const nb = ON.newNotebookRecord({ title: file.name.replace(/\.pdf$/i, ''), folderId: app.folderId, mode: 'paged', pdfHash: hash, pdfName: file.name, pdfDark: true, pages, paper: { template: 'plain', theme: 'dark', orient: 'p' } });
       await Store.put('notebooks', nb);
@@ -628,6 +641,25 @@
   const penBusy = () => penDown || now() - penUpAt < 150;
   const isPenSideBtn = e => e.pointerType === 'pen' && Boolean((e.buttons & 32) || (e.buttons & 2) || e.button === 5);
   const isPenSideHeld = e => e.pointerType === 'pen' && Boolean((e.buttons & 32) || (e.buttons & 2));
+  const getSpenAction = () => ON.settings.spenAction || 'eraser-hold';
+
+  function triggerSpenInstantAction(act) {
+    if (act === 'eraser-toggle') {
+      const next = tools.tool === 'eraser' ? 'pen' : 'eraser';
+      setTool(next);
+      app.toast(next === 'eraser' ? 'Silgi' : 'Kalem', 900);
+    } else if (act === 'highlighter-toggle') {
+      const next = tools.tool === 'highlighter' ? 'pen' : 'highlighter';
+      setTool(next);
+      app.toast(next === 'highlighter' ? 'Fosforlu kalem' : 'Kalem', 900);
+    } else if (act === 'undo') {
+      clearSelection();
+      if (app.history && app.history.undo()) app.toast('Geri alındı', 900);
+    } else if (act === 'ai') {
+      ON.AI && ON.AI.toggle();
+    }
+  }
+
   const gesture = new ON.TouchGestureRecognizer({
     isPenBusy: penBusy,
     onTransform(dx, dy, scale, cx, cy) {
@@ -655,6 +687,7 @@
   stage.addEventListener('pointerleave', e => {
     if (e.pointerType !== 'touch' && !active) {
       if (penHoverErase) { penHoverErase = false; setToolBadge(null); }
+      spenSideWasDown = false;
       hoverPt = null;
       requestLive();
     }
@@ -665,7 +698,9 @@
     if (!app.nb) return;
     const ui = e.target.closest('[data-ui]');
     if (ui && !e.target.closest('#world')) return;
-    hidePop(); if ($('timerPop')) $('timerPop').hidden = true;
+    hidePop();
+    if ($('timerPop')) $('timerPop').hidden = true;
+    if ($('mp3Pop')) $('mp3Pop').hidden = true;
     stageRect = stage.getBoundingClientRect();
     const pt = app.screenToWorld(e.clientX, e.clientY);
 
@@ -722,19 +757,37 @@
     if (wasEditing) document.activeElement.blur();
     if (wasEditing && tool === 'text') return;
 
+    const spenAct = getSpenAction();
+    if (sideBtn && !['eraser-hold', 'lasso-hold', 'none'].includes(spenAct)) {
+      if (!spenSideWasDown) {
+        spenSideWasDown = true;
+        triggerSpenInstantAction(spenAct);
+      }
+      if (e.pressure === 0) { penDown = false; return; }
+    }
+
+    const holdOverride = sideBtn && (spenAct === 'eraser-hold' || spenAct === 'lasso-hold')
+      ? (spenAct === 'lasso-hold' ? 'lasso' : 'eraser')
+      : null;
+
     // S Pen henüz cama değmeden (hover) yan tuşa basıldıysa erken yakalama kilidi açma;
-    // imleç halkasını gerçek zamanlı takip ettir, uç değdiği anda silmeyi başlat.
+    // imleç halkasını gerçek zamanlı takip ettir, uç değdiği anda işlemi başlat.
     if (e.pointerType === 'pen' && e.pressure === 0 && sideBtn) {
       penDown = false;
-      penHoverErase = true;
-      hoverPt = pt;
-      setToolBadge('eraser');
-      requestLive();
+      if (holdOverride === 'eraser') {
+        penHoverErase = true;
+        hoverPt = pt;
+        setToolBadge('eraser');
+        requestLive();
+      } else if (holdOverride === 'lasso') {
+        setToolBadge('lasso');
+      }
       return;
     }
 
     penHoverErase = false;
-    startTool(e, pt, sideBtn || rightMouse ? 'eraser' : tool, false, sideBtn);
+    const effectiveTool = rightMouse ? 'eraser' : (holdOverride || tools.tool);
+    startTool(e, pt, effectiveTool, false, Boolean(holdOverride));
   }
 
   function startTool(e, pt, tool, finger, viaSideButton = false) {
@@ -758,7 +811,8 @@
       eraseSweep(pt, pt);
     } else if (tool === 'lasso') {
       lasso = [pt.x, pt.y];
-      active = { type: 'lasso', id: e.pointerId };
+      active = { type: 'lasso', id: e.pointerId, side: viaSideButton };
+      if (viaSideButton) setToolBadge('lasso');
     } else if (tool === 'laser') {
       laser.push({ x: pt.x, y: pt.y, t: now() });
       active = { type: 'laser', id: e.pointerId };
@@ -783,19 +837,39 @@
     if (!active) {
       if (e.pointerType === 'pen') {
         const held = isPenSideHeld(e);
+        const spenAct = getSpenAction();
         if (held) {
-          if (e.pressure > 0) {
-            penHoverErase = false;
-            penDown = true;
-            gesture.cancelAll();
-            startTool(e, pt, 'eraser', false, true);
+          if (spenAct === 'eraser-hold') {
+            if (e.pressure > 0) {
+              penHoverErase = false;
+              penDown = true;
+              gesture.cancelAll();
+              startTool(e, pt, 'eraser', false, true);
+              return;
+            }
+            penHoverErase = true;
+            hoverPt = pt;
+            setToolBadge('eraser');
+            requestLive();
             return;
           }
-          penHoverErase = true;
-          hoverPt = pt;
-          setToolBadge('eraser');
-          requestLive();
-          return;
+          if (spenAct === 'lasso-hold') {
+            if (e.pressure > 0) {
+              penDown = true;
+              gesture.cancelAll();
+              startTool(e, pt, 'lasso', false, true);
+              return;
+            }
+            setToolBadge('lasso');
+            return;
+          }
+          if (spenAct !== 'none' && !spenSideWasDown) {
+            spenSideWasDown = true;
+            triggerSpenInstantAction(spenAct);
+          }
+        } else {
+          if (spenSideWasDown || spenAct === 'lasso-hold') setToolBadge(null);
+          spenSideWasDown = false;
         }
         if (penHoverErase) {
           penHoverErase = false;
@@ -834,6 +908,7 @@
     if (e.pointerType === 'pen') {
       penDown = false;
       penUpAt = now();
+      if (!isPenSideHeld(e)) spenSideWasDown = false;
       if (penHoverErase) {
         penHoverErase = false;
         hoverPt = null;
@@ -846,11 +921,11 @@
     if (!active || e.pointerId !== active.id) return;
     const a = active; active = null;
     if (a.finger) fingerStroke = null;
+    if (a.side) setToolBadge(null);
     switch (a.type) {
       case 'stroke': finishStroke(); break;
       case 'erase':
         if (a.removed.size || a.added.size) app.history.execute(ON.EraseStrokesCommand.fromSession(doc, [...a.removed], [...a.added]), true);
-        if (a.side) setToolBadge(null);
         if (e.pointerType !== 'mouse') hoverPt = null;
         requestLive();
         break;
@@ -1039,15 +1114,15 @@
 
   async function captureLassoContext() {
     const b = Geo.expand(gizmo.worldBBox(), 10);
-    const rect = { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY };
-    const scale = Math.min(2.5, 3000 / Math.max(rect.w, rect.h));
+    const rect = { x: b.minX, y: b.minY, w: Math.max(1, b.maxX - b.minX), h: Math.max(1, b.maxY - b.minY) };
+    const scale = Math.min(2.5, 3000 / Math.max(1, rect.w, rect.h));
     const canvas = await renderRegion(liveData(), rect, scale, {
       print: true,
       strokeFilter: new Set(gizmo.strokes),
       cards: false
     });
     const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    const b64 = await blobToB64(blob);
+    const b64 = blob ? await blobToB64(blob) : '';
     const page = pageAt((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
     const o = app.pageOrigin(page);
     return {
@@ -1109,7 +1184,7 @@
       mime: 'image/png',
       label: `Kement seçimi (${gizmo.strokes.length} çizgi) gönderilecek`,
       anchor: ctx.anchor,
-      url: URL.createObjectURL(ctx.blob)
+      url: ctx.blob ? URL.createObjectURL(ctx.blob) : ''
     });
     ON.AI.open();
     $('askIn').focus();
@@ -1118,6 +1193,7 @@
 
   /* ---------- PDF metin seçimi (kalemle) ---------- */
   let penSel = null;
+  const PDF_TXT_SEL = '.pdf-text-layer, .textLayer, .pdf-text, .pdfText';
   function caretAt(x, y) {
     if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); return r && { node: r.startContainer, offset: r.startOffset }; }
     if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); return p && { node: p.offsetNode, offset: p.offset }; }
@@ -1125,14 +1201,14 @@
   }
   function penSelectStart(e) {
     const c = caretAt(e.clientX, e.clientY);
-    if (!c || !(c.node.parentElement || c.node).closest('.pdf-text-layer')) { penSel = null; getSelection().removeAllRanges(); return; }
+    if (!c || !(c.node.parentElement || c.node).closest(PDF_TXT_SEL)) { penSel = null; getSelection().removeAllRanges(); return; }
     e.preventDefault();
     penSel = c;
     getSelection().setBaseAndExtent(c.node, c.offset, c.node, c.offset);
   }
   function penSelectMove(e) {
     const c = caretAt(e.clientX, e.clientY);
-    if (!c || !(c.node.parentElement || c.node).closest('.pdf-text-layer')) return;
+    if (!c || !(c.node.parentElement || c.node).closest(PDF_TXT_SEL)) return;
     try { getSelection().setBaseAndExtent(penSel.node, penSel.offset, c.node, c.offset); } catch {}
   }
   let selInfo = null;
@@ -1145,7 +1221,7 @@
     const node = range.commonAncestorContainer;
     const el = node.nodeType === 1 ? node : node.parentElement;
     const pg = el && el.closest('.page');
-    if (!pg || !el.closest('.pdf-text-layer, .page')) { hideSelMenu(); return; }
+    if (!pg || !el.closest(PDF_TXT_SEL + ', .page')) { hideSelMenu(); return; }
     const text = sel.toString().replace(/\s+/g, ' ').trim();
     if (!text) { hideSelMenu(); return; }
     const r = range.getBoundingClientRect();
@@ -1241,7 +1317,11 @@
     el.onblur = () => {
       el.contentEditable = 'false';
       o.text = el.innerText.replace(/\n$/, '');
-      if (!o.text.trim()) { app.nb.objects.splice(app.nb.objects.indexOf(o), 1); el.remove(); }
+      if (!o.text.trim()) {
+        const idx = app.nb.objects.indexOf(o);
+        if (idx >= 0) app.nb.objects.splice(idx, 1);
+        el.remove();
+      }
       el.onblur = null;
       markMetaDirty();
     };
@@ -1254,7 +1334,9 @@
     if (selectedObj && selectedObj !== el) selectedObj.classList.remove('sel');
     selectedObj = el; el.classList.add('sel');
     if (e.target.closest('.dl')) {
-      app.nb.objects.splice(app.nb.objects.indexOf(o), 1); el.remove(); selectedObj = null; markMetaDirty(); return;
+      const idx = app.nb.objects.indexOf(o);
+      if (idx >= 0) app.nb.objects.splice(idx, 1);
+      el.remove(); selectedObj = null; markMetaDirty(); return;
     }
     const mode = e.target.closest('.rz') ? 'resize' : 'move';
     const sx = e.clientX, sy = e.clientY, s0 = { x: o.x, y: o.y, w: o.w, h: o.h || 0 }, z = app.cam.z;
@@ -1262,7 +1344,10 @@
     const mv = ev => {
       const dx = (ev.clientX - sx) / z, dy = (ev.clientY - sy) / z;
       if (mode === 'move') { o.x = s0.x + dx; o.y = s0.y + dy; }
-      else { o.w = Math.max(40, s0.w + dx); if (o.type === 'image') o.h = o.w * (s0.h / s0.w); }
+      else {
+        o.w = Math.max(40, s0.w + dx);
+        if (o.type === 'image') o.h = s0.w > 0 ? o.w * (s0.h / s0.w) : o.w;
+      }
       placeObj(el, o);
     };
     const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); markMetaDirty(); };
@@ -1277,7 +1362,8 @@
       await Store.put('assets', { id, notebookId: app.nb.id, blob: f, type: 'image' });
       const v = viewRect(), cx = (v.minX + v.maxX) / 2, cy = (v.minY + v.maxY) / 2;
       const page = pageAt(cx, cy), L = app.pageOrigin(page);
-      const w = Math.min(420, bmp.width, (v.maxX - v.minX) * 0.6), h = w * bmp.height / bmp.width;
+      const w = Math.min(420, bmp.width || 240, Math.max(80, (v.maxX - v.minX) * 0.6));
+      const h = bmp.width > 0 ? w * bmp.height / bmp.width : w;
       bmp.close && bmp.close();
       const o = { id: ON.uid(), type: 'image', page, asset: id, x: cx - L.x - w / 2, y: cy - L.y - h / 2, w, h };
       app.nb.objects.push(o);
@@ -1347,6 +1433,7 @@
     tools.tool = t; saveTools();
     $('toolBtns').querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t || (t === 'text' && b.dataset.tool === 'insert')));
     stage.classList.toggle('tool-textsel', t === 'textsel');
+    stage.classList.toggle('on-pdf-textsel', t === 'textsel');
     stage.dataset.cursor = t === 'eraser' ? 'eraser' : t === 'text' ? 'text' : t === 'lasso' ? 'lasso' : t === 'textsel' ? '' : 'pen';
     if (app.virt) app.virt.setTextMode(t === 'textsel');
     if (t !== 'textsel') hideSelMenu();
@@ -1461,7 +1548,9 @@
     async store(job, blob) { await Store.put('thumbnails', { notebookId: job.nbId, pageIndex: job.i, v: job.v, blob }); },
     async draw(ctx, canvas, job) {
       if (!app.nb || app.nb.id !== job.nbId) return;
-      const p = app.nb.pages[job.i], L = app.layout[job.i], sc = canvas.width / L.w;
+      const p = app.nb.pages[job.i], L = app.layout[job.i];
+      if (!p || !L) return;
+      const sc = canvas.width / L.w;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (p.k === 'pdf' && app.engine) {
         const page = await app.engine.getPage(p.n);
@@ -1485,9 +1574,10 @@
   function refreshThumb(i) {
     const el = $('thumbs').querySelector(`[data-i="${i}"]`);
     if (!el || !app.nb) return;
-    const p = app.nb.pages[i];
+    const p = app.nb.pages[i], L = app.layout[i];
+    if (!p || !L) return;
     thumbGen.request({
-      key: `${app.nb.id}:${i}`, nbId: app.nb.id, i, v: p.v || 0, aspect: app.layout[i].h / app.layout[i].w,
+      key: `${app.nb.id}:${i}`, nbId: app.nb.id, i, v: p.v || 0, aspect: L.h / L.w,
       onReady(blob) {
         const img = el.querySelector('img'); if (!img) return;
         if (thumbURLs.has(i)) URL.revokeObjectURL(thumbURLs.get(i));
@@ -1534,7 +1624,7 @@
     const w = ref && ref.k === 'paper' ? ref.w : (port ? ON.A4.w : ON.A4.h), h = ref && ref.k === 'paper' ? ref.h : (port ? ON.A4.h : ON.A4.w);
     const page = { k: 'paper', w, h, v: 0 };
     await saveNow();
-    app.history.clear();
+    app.history && app.history.clear();
     withRelayout(() => { nb.pages.splice(at, 0, page); });
     for (const o of nb.objects) if (o.page >= at) o.page++;
     for (const c of nb.cards) if (c.page >= at) c.page++;
@@ -1548,7 +1638,7 @@
   async function deletePage(i) {
     const nb = app.nb, oldN = nb.pages.length;
     await saveNow();
-    app.history.clear();
+    app.history && app.history.clear();
     withRelayout(() => { nb.pages.splice(i, 1); });
     nb.objects = nb.objects.filter(o => o.page !== i); nb.objects.forEach(o => { if (o.page > i) o.page--; });
     nb.cards = nb.cards.filter(c => c.page !== i); nb.cards.forEach(c => { if (c.page > i) c.page--; });
@@ -1595,7 +1685,7 @@
   const runFind = debounce(async () => {
     const q = $('findIn').value.trim();
     lastQuery = q;
-    const res = $('findRes'), prog = $('findProg');
+    const prog = $('findProg');
     clearSearchHL();
     if (!app.nb) return;
     if (app.search && !app.search.complete) {
@@ -1682,8 +1772,9 @@
   }
   function drawMini() {
     miniRaf = 0;
-    if (!app.nb || mini.hidden || !ON.settings.minimap) return;
+    if (!app.nb || mini.hidden || ON.settings.minimap === false) return;
     const d = dprOf(), mw = mini.clientWidth, mh = mini.clientHeight;
+    if (mw <= 0 || mh <= 0) return;
     if (mini.width !== Math.round(mw * d)) { mini.width = Math.round(mw * d); mini.height = Math.round(mh * d); }
     miniX.setTransform(d, 0, 0, d, 0, 0);
     miniX.clearRect(0, 0, mw, mh);
@@ -1691,8 +1782,9 @@
     let wb = isInfinite() ? Geo.union(contentBounds(), v) : { minX: 0, minY: 0, maxX: app.docW, maxY: app.docH };
     if (!wb) wb = v;
     wb = Geo.expand(wb, 20);
-    const sc = Math.min((mw - 8) / (wb.maxX - wb.minX), (mh - 8) / (wb.maxY - wb.minY));
-    const ox = (mw - (wb.maxX - wb.minX) * sc) / 2 - wb.minX * sc, oy = (mh - (wb.maxY - wb.minY) * sc) / 2 - wb.minY * sc;
+    const wbW = Math.max(1, wb.maxX - wb.minX), wbH = Math.max(1, wb.maxY - wb.minY);
+    const sc = Math.min((mw - 8) / wbW, (mh - 8) / wbH);
+    const ox = (mw - wbW * sc) / 2 - wb.minX * sc, oy = (mh - wbH * sc) / 2 - wb.minY * sc;
     miniMap = { sc, ox, oy };
     const dark = surfaceDark();
     if (!isInfinite()) {
@@ -1953,7 +2045,7 @@
       <div style="border-top:1px solid var(--line,rgba(255,255,255,.08));padding-top:10px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;opacity:.75">
           <span>Odak Sesi (Çevrimdışı)</span>
-          <span>${Math.round(FocusAudio.state.vol * 100)}%</span>
+          <span id="tmVolLbl">${Math.round(FocusAudio.state.vol * 100)}%</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px">
           ${audioModes.map(([id, lbl]) => `<button type="button" data-snd="${id}" style="padding:5px 2px;border-radius:7px;font-size:11px;border:1px solid ${FocusAudio.state.mode === id ? 'var(--accent,#7B52DB)' : 'var(--line,rgba(255,255,255,.1))'};background:${FocusAudio.state.mode === id ? 'rgba(123,82,219,.22)' : 'transparent'}">${lbl}</button>`).join('')}
@@ -2005,8 +2097,8 @@
   $('timerPop').oninput = e => {
     if (e.target.id === 'tmVol') {
       FocusAudio.setVol(+e.target.value);
-      const lbl = $('timerPop').querySelector('span:last-child');
-      if (lbl && lbl.textContent.endsWith('%')) lbl.textContent = Math.round(FocusAudio.state.vol * 100) + '%';
+      const lbl = $('tmVolLbl');
+      if (lbl) lbl.textContent = Math.round(FocusAudio.state.vol * 100) + '%';
     }
   };
   setInterval(renderTimer, 1000);
@@ -2042,11 +2134,13 @@
     let rect, page;
     if (isInfinite()) { const v = viewRect(); rect = { x: v.minX, y: v.minY, w: v.maxX - v.minX, h: v.maxY - v.minY }; page = 0; }
     else { page = currentPage(); const L = app.layout[page]; rect = { x: L.x, y: L.y, w: L.w, h: L.h }; }
-    const hasInk = pageStrokes(page).some(s => s.pts) || app.nb.pages[page].k === 'pdf' || app.nb.objects.some(o => o.page === page);
+    if (rect.w <= 0 || rect.h <= 0) return null;
+    const hasInk = pageStrokes(page).some(s => s.pts) || app.nb.pages[page]?.k === 'pdf' || app.nb.objects.some(o => o.page === page);
     if (!hasInk) return null;
-    const scale = Math.min(2, 1600 / Math.max(rect.w, rect.h));
+    const scale = Math.min(2, 1600 / Math.max(1, rect.w, rect.h));
     const canvas = await renderRegion(liveData(), rect, scale, { print: true, cards: false });
     const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
+    if (!blob) return null;
     const o = app.pageOrigin(page);
     return { b64: await blobToB64(blob), mime: 'image/jpeg', anchor: isInfinite() ? app.viewAnchor() : { page, x: rect.w + 16 - (rect.x - o.x), y: Math.max(0, viewRect().minY - o.y + 40) } };
   };
@@ -2058,7 +2152,7 @@
       const b = contentBounds();
       page = 0; x = b ? b.minX : 40; y = b ? b.maxY + 80 : 40;
     } else page = await insertPage(app.nb.pages.length, { silent: true });
-    const w = isInfinite() ? 640 : app.layout[page].w - 96;
+    const w = isInfinite() ? 640 : Math.max(240, (app.layout[page]?.w || ON.A4.w) - 96);
     app.nb.objects.push({ id: ON.uid(), type: 'text', page, x, y, w, text, color: inkColor(), fs: 16 });
     renderObjects(); markMetaDirty();
     app.jumpTo(page, x, y, true);
@@ -2211,7 +2305,7 @@
         for (let k = 0; k < regs.length; k++) {
           if (exportCancel) throw new Error('İptal edildi');
           const { rect } = regs[k];
-          const scale = Math.min(exportQ, 4000 / Math.max(rect.w, rect.h));
+          const scale = Math.min(exportQ, 4000 / Math.max(1, rect.w, rect.h));
           const canvas = await renderRegion(data, rect, scale, { print, cards });
           const wpt = rect.w * 0.75, hpt = rect.h * 0.75, ori = wpt > hpt ? 'l' : 'p';
           if (!pdf) pdf = new jsPDF({ unit: 'pt', format: [wpt, hpt], orientation: ori, compress: true });
@@ -2268,7 +2362,8 @@
     const cur = nb.mode === 'infinite' ? 'inf' : nb.paper.orient;
     if (v === cur) return;
     await saveNow();
-    app.history.clear(); clearSelection();
+    app.history && app.history.clear();
+    clearSelection();
     const oldN = nb.pages.length;
     const toWorld = (o) => { const L = app.pageOrigin(o.page); return { x: L.x + o.x, y: L.y + o.y }; };
     const items = [...nb.objects, ...nb.cards].map(o => ({ o, w: toWorld(o) }));
@@ -2353,9 +2448,15 @@
       if (![...sel.options].some(o => o.value === val)) sel.add(new Option(label, val));
     }
     if (![...sel.options].some(o => o.value === s.model)) sel.add(new Option(s.model + ' (otomatik seçildi)', s.model));
-    $('keyIn').value = s.key; $('modelCustom').value = s.custom; $('testMsg').textContent = '';
+    $('keyIn').value = s.key || ''; $('modelCustom').value = s.custom || ''; $('testMsg').textContent = '';
     sel.value = s.model;
     $('fingerDraw').checked = !!s.fingerDraw; $('showMini').checked = s.minimap !== false;
+    if ($('spenAction')) $('spenAction').value = s.spenAction || 'eraser-hold';
+    const badge = $('spenTestBadge');
+    if (badge) {
+      badge.classList.remove('ok');
+      badge.textContent = 'S Pen tuş testi: Kalemi ekrana yaklaştırıp yan tuşa bas';
+    }
     pendingUiTheme = s.uiTheme || 'obsidian';
     pendingUiAccent = s.uiAccent || '';
     syncThemeGridUI();
@@ -2370,6 +2471,15 @@
     $('quotaTxt').textContent = q.quota ? `${mb(q.usage)} MB kullanılıyor / ${mb(q.quota)} MB kullanılabilir · ${q.persisted ? 'Kalıcı depolama açık' : 'Kalıcı depolama izni verilmedi (tarayıcı yer açmak için silebilir)'}` : 'Depolama bilgisi alınamadı.';
   }
   $('openSettings').onclick = app.openSettings;
+  $('settingsDlg')?.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'pen') return;
+    const badge = $('spenTestBadge');
+    if (!badge) return;
+    if (isPenSideHeld(e)) {
+      badge.classList.add('ok');
+      badge.textContent = '✓ S Pen yan tuşu algılandı! (buttons=' + e.buttons + ')';
+    }
+  });
   $('uiThemeGrid')?.addEventListener('click', e => {
     const btn = e.target.closest('[data-ui-theme]');
     if (!btn) return;
@@ -2386,9 +2496,28 @@
     applyUiTheme({ uiTheme: pendingUiTheme, uiAccent: '' });
     syncThemeGridUI();
   });
+  $('keyPasteBtn')?.addEventListener('click', async () => {
+    try {
+      const txt = (await navigator.clipboard.readText()).replace(/\s+/g, '');
+      if (txt) { $('keyIn').value = txt; app.toast('API anahtarı yapıştırıldı'); }
+      else app.toast('Panoda metin bulunamadı');
+    } catch { app.toast('Pano izni verilmedi — kutuya basılı tutup Yapıştır seç'); }
+  });
+  $('keyCopyBtn')?.addEventListener('click', async () => {
+    const val = $('keyIn').value.trim();
+    if (!val) { app.toast('Kopyalanacak anahtar yok'); return; }
+    try { await navigator.clipboard.writeText(val); app.toast('API anahtarı kopyalandı'); }
+    catch { app.toast('Kopyalanamadı'); }
+  });
+  $('keyClearBtn')?.addEventListener('click', () => {
+    $('keyIn').value = '';
+    $('keyIn').focus();
+    app.toast('Temizlendi');
+  });
   const readSettings = () => Object.assign({}, ON.settings, {
     key: $('keyIn').value.replace(/\s+/g, ''), model: $('modelIn').value, custom: $('modelCustom').value.trim(),
     fingerDraw: $('fingerDraw').checked, minimap: $('showMini').checked,
+    spenAction: $('spenAction') ? $('spenAction').value : (ON.settings.spenAction || 'eraser-hold'),
     uiTheme: pendingUiTheme, uiAccent: pendingUiAccent
   });
   $('setForm').onsubmit = e => {
@@ -2450,7 +2579,8 @@
     if (mod && k === 'y') { e.preventDefault(); clearSelection(); app.history?.redo(); return; }
     if (mod) return;
     if (k === 'escape') {
-      if (document.querySelector('.modal.on')) { document.querySelectorAll('.modal.on').forEach(m => m.classList.remove('on')); return; }
+      const openModals = document.querySelectorAll('.modal.on');
+      if (openModals.length) { openModals.forEach(m => app.closeModal(m.id)); return; }
       if (gizmo) { clearSelection(); return; }
       if ($('app').classList.contains('zen')) { setZen(false); return; }
       app.closePanelsExcept(null); return;
