@@ -7,7 +7,7 @@
    ===================================================================== */
 'use strict';
 (() => {
-  const ON = window.ON;
+  const ON = window.ON || (window.ON = {});
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   ON.esc = esc;
@@ -18,9 +18,10 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   };
   ON.LS = LS;
-  ON.settings = Object.assign({ key: '', model: 'gemini-3.8-flash', custom: '', fingerDraw: false, minimap: true }, LS.get('on-settings', {}));
-  if (!ON.settings.model || /^gemini-(1\.|2\.0-flash$)/.test(ON.settings.model)) {
-    ON.settings.model = 'gemini-3.8-flash';
+  ON.settings = Object.assign({ key: '', model: 'gemini-2.5-flash', custom: '', fingerDraw: false, minimap: true }, LS.get('on-settings', {}));
+  // Geçersiz veya var olmayan model adlarını (ör. gemini-3.8-flash veya eski 1.x/2.0) güncel aktif modele çek
+  if (!ON.settings.model || /^gemini-(1\.|2\.0-flash$|3\.8)/.test(ON.settings.model)) {
+    ON.settings.model = 'gemini-2.5-flash';
     LS.set('on-settings', ON.settings);
   }
   ON.saveSettings = () => LS.set('on-settings', ON.settings);
@@ -56,12 +57,6 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
   const API = 'https://generativelanguage.googleapis.com/v1beta/';
   const RETRY = new Set([500, 502, 503, 504]);
   const SAFE_FALLBACKS = [
-    'gemini-3.8-flash',
-    'gemini-3.8-flash-lite',
-    'gemini-3.8-pro',
-    'gemini-3.5-flash',
-    'gemini-3.5-pro',
-    'gemini-3.0-flash',
     'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
     'gemini-2.5-pro',
@@ -123,15 +118,16 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
   ON.listModels = listModels;
 
   ON.gemini = async (s, parts, onStatus = () => {}) => {
+    const apiKey = (s?.key || $('keyIn')?.value || '').trim();
     let viaQuery = false;
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: SYS }] },
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature: 0.2 }
     });
-    const call = model => fetch(`${API}models/${encodeURIComponent(model)}:generateContent` + (viaQuery ? `?key=${encodeURIComponent(s.key)}` : ''), {
+    const call = model => fetch(`${API}models/${encodeURIComponent(model)}:generateContent` + (viaQuery ? `?key=${encodeURIComponent(apiKey)}` : ''), {
       method: 'POST',
-      headers: viaQuery ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json', 'x-goog-api-key': s.key },
+      headers: viaQuery ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body
     });
     const send = async model => {
@@ -143,7 +139,7 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
       }
     };
 
-    const allCandidates = await listModels(s.key);
+    const allCandidates = await listModels(apiKey);
     const queue = [];
     if (s.custom) {
       queue.push(s.custom);
@@ -249,6 +245,11 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
     },
     status(t) { $('out').innerHTML = `<p class="hint"><span class="dots"><i></i><i></i><i></i></span> ${esc(t)}</p>`; },
     async _guard() {
+      const key = (ON.settings.key || $('keyIn')?.value || '').trim();
+      if (key && !ON.settings.key) {
+        ON.settings.key = key;
+        ON.saveSettings();
+      }
       if (!ON.settings.key) {
         $('out').innerHTML = `<p class="hint">Önce Ayarlar'dan Gemini API anahtarını ekle.</p>`;
         ON.app.openSettings(); return false;
@@ -481,15 +482,16 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
     const start = s.indexOf('[');
     const end = s.lastIndexOf(']');
     if (start === -1 || end === -1 || end <= start) return null;
-    let jsonStr = s.slice(start, end + 1)
-      .replace(/,\s*([}\]])/g, '$1')
-      // LaTeX ters eğik çizgilerinin JSON.parse hatası vermesini önle
-      .replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
-    let arr;
+    const rawSlice = s.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
+    let arr = null;
     try {
-      arr = JSON.parse(jsonStr);
+      arr = JSON.parse(rawSlice);
     } catch {
-      return null;
+      try {
+        arr = JSON.parse(rawSlice.replace(/\\(?!["\\/bfnrtu])/g, '\\\\'));
+      } catch {
+        return null;
+      }
     }
     if (!Array.isArray(arr) || !arr.length) return null;
 
@@ -733,6 +735,11 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
     }
 
     async makeQuiz(opts = {}) {
+      const key = (ON.settings.key || $('keyIn')?.value || '').trim();
+      if (key && !ON.settings.key) {
+        ON.settings.key = key;
+        ON.saveSettings();
+      }
       if (!ON.settings.key) { ON.app.toast('Önce Ayarlar\'dan Gemini API anahtarını ekle'); ON.app.openSettings(); return; }
       injectQuizStyles();
 
