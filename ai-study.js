@@ -681,7 +681,7 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
       let page = -1, h = '';
       list.forEach((it, idx) => {
         if (it.page !== page) { page = it.page; h += `<div class="sg-page">Sayfa ${page + 1}</div>`; }
-        if (it.type === 'hl') h += `<button class="sg-item" data-i="${idx}"><i class="bar" style="background:${it.color}"></i><span>${it.text ? esc(it.text) : '<em>El yazısı vurgu</em>'}</span></button>`;
+        if (it.type === 'hl') h += `<button class="sg-item" data-i="${idx}"><i class="bar" style="background:${esc(it.color)}"></i><span>${it.text ? esc(it.text) : '<em>El yazısı vurgu</em>'}</span></button>`;
         else h += `<button class="sg-item card" data-i="${idx}"><i class="bar" style="background:${(ON.CARD_COLORS[it.color] || ['#FFF8E7'])[0]}"></i><span><b>${esc(it.title)}</b><small>${esc(it.text.replace(/[#*$`]/g, '').slice(0, 140))}</small></span></button>`;
       });
       $('sgList').innerHTML = h;
@@ -735,6 +735,7 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
     }
 
     async makeQuiz(opts = {}) {
+      if (this.quizBusy) return;
       const key = (ON.settings.key || $('keyIn')?.value || '').trim();
       if (key && !ON.settings.key) {
         ON.settings.key = key;
@@ -742,6 +743,7 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
       }
       if (!ON.settings.key) { ON.app.toast('Önce Ayarlar\'dan Gemini API anahtarını ekle'); ON.app.openSettings(); return; }
       injectQuizStyles();
+      this.quizBusy = true;
 
       const count = opts.count || 5;
       const box = $('sgQuiz');
@@ -794,6 +796,8 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
         this._renderInteractiveQuiz(mount, questions);
       } catch (err) {
         mount.innerHTML = `<div class="qz-loading" style="color:#FF9BB0;white-space:pre-line">${esc(err.message || err)}</div>`;
+      } finally {
+        this.quizBusy = false;
       }
     }
 
@@ -801,6 +805,7 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
       const state = {
         questions: allQuestions.slice(),
         results: new Map(),      // q.id -> { correct: boolean, chosen?: number, userText?: string }
+        openDrafts: new Map(),   // q.id -> string
         openRevealed: new Set(), // q.id
         hintsOpen: new Set(),    // q.id
         scratchOpen: new Set(),  // q.id
@@ -851,9 +856,10 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
           }).join('');
           bodyControlHtml = `<div class="qz-opts">${optsHtml}</div>`;
         } else {
+          const draftVal = res?.userText ?? state.openDrafts.get(q.id) ?? '';
           bodyControlHtml = `
             <div class="qz-open-box">
-              <input type="text" class="qz-open-input" data-open-in="${q.id}" placeholder="İstersen cevabını yaz veya S Pen karalama alanını kullan…" value="${esc(res?.userText || '')}">
+              <input type="text" class="qz-open-input" data-open-in="${q.id}" placeholder="İstersen cevabını yaz veya S Pen karalama alanını kullan…" value="${esc(draftVal)}">
               ${!openShown && !isSolved ? `<div><button type="button" class="qz-pill on" data-reveal-open="${q.id}">Çözümü Göster</button></div>` : ''}
               ${(openShown || isSolved) ? `
                 <div class="qz-exp"><b>Adım Adım Çözüm</b>${formatRichText(q.explanation)}</div>
@@ -964,10 +970,21 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
       };
 
       const clockInterval = setInterval(() => {
-        if (!document.body.contains(mount)) { clearInterval(clockInterval); return; }
+        const dlg = $('studyDlg');
+        if (!document.body.contains(mount) || (dlg && !dlg.classList.contains('on'))) {
+          clearInterval(clockInterval);
+          return;
+        }
         const el = $('qzClock');
         if (el) el.textContent = '⏱ ' + elapsedStr();
       }, 1000);
+
+      mount.oninput = e => {
+        const openIn = e.target.closest('[data-open-in]');
+        if (openIn) {
+          state.openDrafts.set(Number(openIn.dataset.openIn), openIn.value);
+        }
+      };
 
       mount.onclick = async e => {
         const optBtn = e.target.closest('.qz-opt');
