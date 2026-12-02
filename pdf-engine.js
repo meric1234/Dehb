@@ -1,12 +1,13 @@
 /* =====================================================================
    Odak Not — pdf-engine.js
    PDFEngine (pdf.js sarmalayıcı), PDFPageVirtualizer (sanal kaydırma),
-   ThumbnailGenerator (arka plan önizleme), PDFOutlineAndSearch.
+   ThumbnailGenerator (arka plan önizleme), PDFOutlineAndSearch
+   (tam metin indeksleme, arama kutuları ve vurgu metni çıkarma).
    pdf.js 3.11.174 (UMD) — index.html içinde yüklenir.
    ===================================================================== */
 'use strict';
 (() => {
-  const ON = window.ON;
+  const ON = window.ON || (window.ON = {});
   const PDFJS_VERSION = '3.11.174';
   const WORKER_SRC = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/pdf.worker.min.js`;
   const MAX_CANVAS_PIXELS = 12_000_000;   // mobil GPU güvenli sınırı
@@ -25,7 +26,8 @@
     async open(buffer) {
       const lib = PDFEngine.lib;
       lib.GlobalWorkerOptions.workerSrc = WORKER_SRC;
-      this.doc = await lib.getDocument({ data: new Uint8Array(buffer.slice ? buffer.slice(0) : buffer), isEvalSupported: false }).promise;
+      const raw = buffer instanceof Uint8Array ? buffer.slice() : new Uint8Array(buffer.slice ? buffer.slice(0) : buffer);
+      this.doc = await lib.getDocument({ data: raw, isEvalSupported: false }).promise;
       return this;
     }
     get numPages() { return this.doc ? this.doc.numPages : 0; }
@@ -53,8 +55,8 @@
       return out;
     }
     clampScale(ptW, ptH, s) {
-      const byPix = Math.sqrt(MAX_CANVAS_PIXELS / (ptW * ptH));
-      const byDim = MAX_CANVAS_DIM / Math.max(ptW, ptH);
+      const byPix = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, ptW * ptH));
+      const byDim = MAX_CANVAS_DIM / Math.max(1, ptW, ptH);
       return Math.max(0.1, Math.min(s, byPix, byDim));
     }
     // Bir sayfanın bir bölgesini (pt cinsinden) verilen ölçekle yeni bir tuvale çiz
@@ -99,6 +101,7 @@
       this.io.observe(el);
     }
     clear() {
+      if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
       this.io.disconnect();
       for (const i of this.entries.keys()) this.detach(i);
       this.entries.clear(); this.visible.clear(); this.queue = []; this.keep.clear();
@@ -113,11 +116,16 @@
     }
     _pick() {
       const rr = this.o.root.getBoundingClientRect(), cy = rr.top + rr.height / 2;
-      return [...this.visible].map(i => {
-        const r = this.entries.get(i).el.getBoundingClientRect();
-        const out = r.bottom < rr.top ? rr.top - r.bottom : r.top > rr.bottom ? r.top - rr.bottom : 0;
-        return { i, d: out * 1e3 + Math.abs((r.top + r.bottom) / 2 - cy) };
-      }).sort((a, b) => a.d - b.d).slice(0, this.o.maxActive).map(x => x.i);
+      return [...this.visible]
+        .filter(i => this.entries.has(i))
+        .map(i => {
+          const r = this.entries.get(i).el.getBoundingClientRect();
+          const out = r.bottom < rr.top ? rr.top - r.bottom : r.top > rr.bottom ? r.top - rr.bottom : 0;
+          return { i, d: out * 1e3 + Math.abs((r.top + r.bottom) / 2 - cy) };
+        })
+        .sort((a, b) => a.d - b.d)
+        .slice(0, this.o.maxActive)
+        .map(x => x.i);
     }
     _apply() {
       const pick = this._pick();
@@ -125,6 +133,7 @@
       for (const [i, e] of this.entries) if ((e.canvas || e.task) && !this.keep.has(i)) this.detach(i);
       for (const i of pick) {
         const e = this.entries.get(i);
+        if (!e) continue;
         const want = this.desiredScale(e);
         const stale = !e.canvas || (!this.frozen && Math.abs(e.scale / want - 1) > 0.2);
         if (stale && !e.task && !this.queue.includes(i)) this.queue.push(i);
@@ -136,21 +145,25 @@
     async _run() {
       if (this.running) return;
       this.running = true;
-      while (this.queue.length) {
-        const i = this.queue.shift();
-        if (!this.keep.has(i)) continue;
-        try { await this._render(i); } catch (err) { if (err?.name !== 'RenderingCancelledException') console.warn('PDF sayfa çizimi', err); }
+      try {
+        while (this.queue.length) {
+          const i = this.queue.shift();
+          if (!this.keep.has(i)) continue;
+          try { await this._render(i); } catch (err) { if (err?.name !== 'RenderingCancelledException') console.warn('PDF sayfa çizimi', err); }
+        }
+      } finally {
+        this.running = false;
       }
-      this.running = false;
     }
     async _render(i) {
       const e = this.entries.get(i);
-      if (!e) return;
+      if (!e || !this.engine.doc) return;
       const s = this.desiredScale(e);
       const page = await this.engine.getPage(e.n);
       const vp = page.getViewport({ scale: s });
       const c = document.createElement('canvas');
-      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.width = Math.max(1, Math.floor(vp.width));
+      c.height = Math.max(1, Math.floor(vp.height));
       c.className = 'pdf-canvas';
       const task = page.render({ canvasContext: c.getContext('2d', { alpha: false }), viewport: vp });
       e.task = task;
@@ -184,7 +197,7 @@
     }
     async ensureTextLayer(i) {
       const e = this.entries.get(i);
-      if (!e || e.text) return;
+      if (!e || e.text || !this.engine.doc) return;
       const div = document.createElement('div');
       div.className = 'textLayer pdf-text-layer';
       const scale = e.worldW / e.ptW;
@@ -210,7 +223,7 @@
      S Pen aktifken duraklar, boşta (requestIdleCallback) çalışır. */
   class ThumbnailGenerator {
     constructor(opts) {
-      this.o = Object.assign({ width: 160, isPaused: () => false }, opts); // draw(ctx, canvas, job), getCached(job), store(job, blob)
+      this.o = Object.assign({ width: 160, isPaused: () => false }, opts);
       this.canvas = document.createElement('canvas');
       this.ctx = this.canvas.getContext('2d', { alpha: false });
       this.queue = [];
@@ -258,9 +271,13 @@
       this.indexing = false; this.complete = false;
       this.progress = { done: 0, total: engine.numPages };
     }
-    async outline() { try { return (await this.engine.doc.getOutline()) || []; } catch { return []; } }
+    async outline() {
+      if (!this.engine.doc) return [];
+      try { return (await this.engine.doc.getOutline()) || []; } catch { return []; }
+    }
     // Tembel hedef çözümleme → 1 tabanlı PDF sayfa numarası
     async _resolveDestinationPage(dest) {
+      if (!this.engine.doc) return null;
       try {
         let d = dest;
         if (typeof d === 'string') d = await this.engine.doc.getDestination(d);
@@ -281,7 +298,14 @@
         if (!('str' in it) || !it.str) { if (it.hasEOL) text += '\n'; continue; }
         const tx = lib.Util.transform(vp.transform, it.transform);
         const fh = Math.hypot(tx[2], tx[3]) || 10;
-        items.push({ s: it.str, x: +tx[4].toFixed(1), y: +(tx[5] - fh * 0.82).toFixed(1), w: +(it.width || fh * it.str.length * 0.5).toFixed(1), h: +(fh * 1.08).toFixed(1), o: text.length });
+        items.push({
+          s: it.str,
+          x: +tx[4].toFixed(1),
+          y: +(tx[5] - fh * 0.82).toFixed(1),
+          w: +(it.width || fh * it.str.length * 0.5).toFixed(1),
+          h: +(fh * 1.08).toFixed(1),
+          o: text.length
+        });
         text += it.str + (it.hasEOL ? '\n' : ' ');
       }
       return { text, items };
@@ -304,68 +328,76 @@
       if (this.indexing || this.complete) { onProgress(this.progress.done, this.progress.total); return; }
       this.indexing = true;
       const N = this.engine.numPages;
-      for (let start = 1; start <= N; start += 5) {
-        while (this.isPaused()) await sleep(250);
-        if (!this.engine.doc) break;
-        const batch = [];
-        for (let n = start; n < start + 5 && n <= N; n++) batch.push(this.pageText(n).catch(() => null));
-        await Promise.all(batch);
-        this.progress = { done: Math.min(N, start + 4), total: N };
-        onProgress(this.progress.done, N);
-        await new Promise(r => idle(r));
+      try {
+        for (let start = 1; start <= N; start += 5) {
+          while (this.isPaused()) await sleep(250);
+          if (!this.engine.doc) break;
+          const batch = [];
+          for (let n = start; n < start + 5 && n <= N; n++) batch.push(this.pageText(n).catch(() => null));
+          await Promise.all(batch);
+          this.progress.done = Math.min(N, start + 4);
+          onProgress(this.progress.done, N);
+          await sleep(0);
+        }
+        if (this.engine.doc && this.progress.done >= N) this.complete = true;
+      } finally {
+        this.indexing = false;
       }
-      this.indexing = false;
-      this.complete = !!this.engine.doc;
     }
-    search(q, limit = 200) {
-      const nq = norm(q).trim();
-      if (nq.length < 2) return [];
-      const out = [];
-      for (const [n, d] of [...this.mem.entries()].sort((a, b) => a[0] - b[0])) {
-        const t = norm(d.text);
-        let idx = t.indexOf(nq), count = 0, first = -1;
-        while (idx >= 0) { if (first < 0) first = idx; count++; idx = t.indexOf(nq, idx + nq.length); }
-        if (count) {
-          const a = Math.max(0, first - 40), b = Math.min(d.text.length, first + nq.length + 60);
-          out.push({ n, count, before: (a > 0 ? '…' : '') + d.text.slice(a, first), match: d.text.slice(first, first + nq.length), after: d.text.slice(first + nq.length, b) + (b < d.text.length ? '…' : '') });
-          if (out.length >= limit) break;
+    // İndekslenmiş sayfalar üzerinde anlık arama
+    search(query) {
+      const q = norm(query).trim();
+      if (q.length < 2) return [];
+      const results = [];
+      const pages = [...this.mem.entries()].sort((a, b) => a[0] - b[0]);
+      for (const [n, data] of pages) {
+        const raw = data.text || '';
+        const low = norm(raw);
+        let pos = 0, count = 0, firstIdx = -1;
+        while ((pos = low.indexOf(q, pos)) !== -1) {
+          if (firstIdx === -1) firstIdx = pos;
+          count++;
+          pos += q.length;
+        }
+        if (count > 0) {
+          const bStart = Math.max(0, firstIdx - 36);
+          const aEnd = Math.min(raw.length, firstIdx + q.length + 54);
+          results.push({
+            n,
+            count,
+            before: (bStart > 0 ? '…' : '') + raw.slice(bStart, firstIdx).replace(/\s+/g, ' '),
+            match: raw.slice(firstIdx, firstIdx + q.length),
+            after: raw.slice(firstIdx + q.length, aEnd).replace(/\s+/g, ' ') + (aEnd < raw.length ? '…' : '')
+          });
         }
       }
-      return out;
+      return results;
     }
-    // Eşleşen kelimelerin kutuları (pt cinsinden)
-    matchBoxes(n, q) {
-      const d = this.mem.get(n), nq = norm(q).trim();
-      if (!d || !nq) return [];
-      const out = [];
-      for (const it of d.items) {
-        const s = norm(it.s), len = s.length || 1;
-        let idx = s.indexOf(nq);
-        while (idx >= 0) {
-          out.push({ x: it.x + it.w * idx / len, y: it.y, w: Math.max(4, it.w * Math.min(nq.length, len - idx) / len), h: it.h });
-          idx = s.indexOf(nq, idx + nq.length);
+    // Sayfa üzerindeki eşleşen kelimelerin PDF koordinat kutuları (pt)
+    matchBoxes(n, query) {
+      const data = this.mem.get(n);
+      const q = norm(query).trim();
+      if (!data || !q) return [];
+      const boxes = [];
+      for (const it of data.items) {
+        if (norm(it.s).includes(q)) {
+          boxes.push({ x: it.x, y: it.y, w: Math.max(8, it.w), h: Math.max(10, it.h) });
         }
       }
-      return out;
+      return boxes;
     }
-    // Serbest fosforlu vurgunun altındaki metin (koordinat kesişimi, pt)
-    async textInRect(n, r) {
-      const d = await this.pageText(n);
-      const lines = [];
-      for (const it of d.items) {
-        const top = Math.max(r.y, it.y), bot = Math.min(r.y + r.h, it.y + it.h);
-        if (bot - top < it.h * 0.45) continue;
-        const x0 = Math.max(r.x, it.x), x1 = Math.min(r.x + r.w, it.x + it.w);
-        if (x1 - x0 < 2) continue;
-        const len = it.s.length;
-        const a = Math.max(0, Math.floor((x0 - it.x) / it.w * len)), b = Math.min(len, Math.ceil((x1 - it.x) / it.w * len));
-        const part = it.s.slice(a, b);
-        if (!part.trim()) continue;
-        const last = lines[lines.length - 1];
-        if (last && Math.abs(last.y - it.y) < it.h * 0.5) last.t += (last.t.endsWith(' ') ? '' : ' ') + part;
-        else lines.push({ y: it.y, t: part });
-      }
-      return lines.map(l => l.t.trim()).join(' ').replace(/\s+/g, ' ').trim();
+    // Fosforlu kalemle çizilen dikdörtgen (pt cinsinden) içindeki PDF metnini çıkarır
+    async textInRect(n, rect /* {x,y,w,h} pt */) {
+      const data = await this.pageText(n);
+      if (!data || !data.items) return '';
+      const rx0 = rect.x, ry0 = rect.y, rx1 = rect.x + rect.w, ry1 = rect.y + rect.h;
+      const hits = data.items.filter(it => {
+        const cx = it.x + it.w / 2;
+        const cy = it.y + it.h / 2;
+        return cx >= rx0 - 4 && cx <= rx1 + 4 && cy >= ry0 - 4 && cy <= ry1 + 4;
+      });
+      hits.sort((a, b) => Math.abs(a.y - b.y) > Math.min(a.h, b.h) * 0.5 ? a.y - b.y : a.x - b.x);
+      return hits.map(it => it.s).join(' ').replace(/\s+/g, ' ').trim();
     }
   }
   ON.PDFOutlineAndSearch = PDFOutlineAndSearch;
