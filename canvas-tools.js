@@ -6,7 +6,7 @@
    ===================================================================== */
 'use strict';
 (() => {
-  const ON = window.ON;
+  const ON = window.ON || (window.ON = {});
 
   /* ================= Geometri ================= */
   const Geo = {
@@ -41,6 +41,7 @@
     },
     expand: (b, r) => ({ minX: b.minX - r, minY: b.minY - r, maxX: b.maxX + r, maxY: b.maxY + r }),
     bboxOfFlat(pts, stride = 2) {
+      if (!pts || !pts.length) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (let i = 0; i < pts.length; i += stride) {
         const x = pts[i], y = pts[i + 1];
@@ -50,6 +51,42 @@
     }
   };
   ON.Geo = Geo;
+
+  /* ================= Ramer-Douglas-Peucker Nokta Sadeleştirici ================= */
+  ON.rdp = (pts, eps = 0.3) => {
+    const n = Math.floor(pts.length / 3);
+    if (n < 3) return new Float32Array(pts);
+    const keep = new Uint8Array(n);
+    keep[0] = keep[n - 1] = 1;
+    const stack = [[0, n - 1]];
+    const e2 = eps * eps;
+    while (stack.length) {
+      const [s, e] = stack.pop();
+      let maxD = 0, idx = -1;
+      const ax = pts[s * 3], ay = pts[s * 3 + 1];
+      const bx = pts[e * 3], by = pts[e * 3 + 1];
+      for (let i = s + 1; i < e; i++) {
+        const d = Geo.pointToSegmentDistSq(pts[i * 3], pts[i * 3 + 1], ax, ay, bx, by);
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (maxD > e2 && idx > s) {
+        keep[idx] = 1;
+        stack.push([s, idx], [idx, e]);
+      }
+    }
+    let count = 0;
+    for (let i = 0; i < n; i++) if (keep[i]) count++;
+    const out = new Float32Array(count * 3);
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      if (keep[i]) {
+        out[k++] = pts[i * 3];
+        out[k++] = pts[i * 3 + 1];
+        out[k++] = pts[i * 3 + 2];
+      }
+    }
+    return out;
+  };
 
   /* ================= Affine2D (2x3) ================= */
   class Affine2D {
@@ -72,6 +109,7 @@
     apply(x, y) { const [a, b, c, d, e, f] = this.m; return [a * x + c * y + e, b * x + d * y + f]; }
     // Float32Array üzerinde yerinde uygular (stride = 3: x, y, basınç)
     applyInPlace(pts, stride = 3) {
+      if (!pts) return;
       const [a, b, c, d, e, f] = this.m;
       for (let i = 0; i < pts.length; i += stride) {
         const x = pts[i], y = pts[i + 1];
@@ -129,6 +167,10 @@
   ON.widthAt = widthAt;
 
   function computeBBox(s) {
+    if (!s.pts || !s.pts.length) {
+      s.bbox = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+      return s.bbox;
+    }
     const b = Geo.bboxOfFlat(s.pts, 3);
     const r = maxWidth(s) / 2 + 1;
     s.bbox = Geo.expand(b, r);
@@ -146,7 +188,9 @@
   // Basınç duyarlı dış hat → Path2D (dünya koordinatında, önbellekli)
   function strokePath(s) {
     if (s._path) return s._path;
-    const P = new Path2D(), pts = s.pts, n = pts.length / 3;
+    const P = new Path2D(), pts = s.pts;
+    if (!pts || !pts.length) { s._path = P; return P; }
+    const n = Math.floor(pts.length / 3);
     if (isLineStroke(s)) {
       P.moveTo(pts[0], pts[1]);
       if (n === 1) P.lineTo(pts[0] + 0.01, pts[1]);
@@ -310,7 +354,6 @@
     const cv = Math.sqrt(rs.reduce((a, r) => a + (r - mean) ** 2, 0) / rs.length) / (mean || 1);
     let simp = rdpXY(xy, 0.1 * diag);
     if (simp.length > 2 && dist(simp[0], simp[simp.length - 1]) < 0.2 * diag) simp = simp.slice(0, -1);
-    // birbirine çok yakın köşeleri birleştir
     const verts = [];
     for (const p of simp) if (!verts.length || dist(verts[verts.length - 1], p) > 0.12 * diag) verts.push(p);
     if (verts.length > 2 && dist(verts[0], verts[verts.length - 1]) < 0.12 * diag) verts.pop();
@@ -319,7 +362,6 @@
     if (verts.length === 4 && cv > 0.07) {
       const angs = verts.map((v, i) => angleAt(verts[(i + 3) % 4], v, verts[(i + 1) % 4]));
       if (angs.every(a => a > 62 && a < 118)) {
-        // Düzgün dikdörtgen: ilk kenarın yönüne hizalı
         let rot = Math.atan2(verts[1][1] - verts[0][1], verts[1][0] - verts[0][0]);
         const snap = Math.round(rot / (Math.PI / 2)) * (Math.PI / 2);
         if (Math.abs(rot - snap) < 8 * Math.PI / 180) rot = snap;
@@ -347,13 +389,13 @@
   };
 
   /* ================= Silgi ve kement (AABB + dar faz) ================= */
-  // Vektör silgisi: daire ve süpürme segmenti ile isabet (sqrt yok)
   ON.strokeHit = (s, ax, ay, bx, by, r) => {
+    if (!s.pts || !s.pts.length) return false;
     const sweep = { minX: Math.min(ax, bx) - r, minY: Math.min(ay, by) - r, maxX: Math.max(ax, bx) + r, maxY: Math.max(ay, by) + r };
-    if (!Geo.bboxIntersects(sweep, s.bbox)) return false;            // broad phase
-    const p = s.pts, n = p.length / 3, rr = (r + maxWidth(s) / 2) ** 2;
+    if (!Geo.bboxIntersects(sweep, s.bbox)) return false;
+    const p = s.pts, n = Math.floor(p.length / 3), rr = (r + maxWidth(s) / 2) ** 2;
     if (n === 1) return Geo.pointToSegmentDistSq(p[0], p[1], ax, ay, bx, by) <= rr;
-    for (let i = 0; i < n - 1; i++) {                                   // narrow phase
+    for (let i = 0; i < n - 1; i++) {
       const x1 = p[i * 3], y1 = p[i * 3 + 1], x2 = p[i * 3 + 3], y2 = p[i * 3 + 4];
       if (Geo.pointToSegmentDistSq(bx, by, x1, y1, x2, y2) <= rr) return true;
       if (Geo.pointToSegmentDistSq(x1, y1, ax, ay, bx, by) <= rr) return true;
@@ -362,11 +404,11 @@
     return false;
   };
 
-  // Kısmi silgi: çizgiyi dairenin dışında kalan parçalara böl. Dokunmadıysa null.
   ON.splitStrokeByCircle = (s, cx, cy, r) => {
+    if (!s.pts || !s.pts.length) return null;
     const b = s.bbox;
     if (cx + r < b.minX || cx - r > b.maxX || cy + r < b.minY || cy - r > b.maxY) return null;
-    const p = s.pts, n = p.length / 3, r2 = r * r;
+    const p = s.pts, n = Math.floor(p.length / 3), r2 = r * r;
     if (n === 1) return ((p[0] - cx) ** 2 + (p[1] - cy) ** 2 <= r2) ? [] : null;
     const pieces = [];
     let cur = [], touched = false;
@@ -396,10 +438,9 @@
     });
   };
 
-  // Kement: polygon düz dizi; önce AABB, sonra nokta-içinde / kenar kesişimi
   ON.strokeInLasso = (s, poly, polyBox) => {
-    if (!Geo.bboxIntersects(s.bbox, polyBox)) return false;
-    const p = s.pts, n = p.length / 3;
+    if (!s.pts || !s.pts.length || !Geo.bboxIntersects(s.bbox, polyBox)) return false;
+    const p = s.pts, n = Math.floor(p.length / 3);
     for (let i = 0; i < n; i++) if (Geo.isPointInPolygon(p[i * 3], p[i * 3 + 1], poly)) return true;
     for (let i = 0; i < n - 1; i++) {
       for (let j = 0, k = poly.length - 2; j < poly.length; k = j, j += 2) {
@@ -409,7 +450,6 @@
     return false;
   };
 
-  // PDF metin seçiminden gelen dikdörtgenleri satır bazında birleştir
   ON.mergeSameLineWorldRects = (rects) => {
     const list = rects.filter(r => r.w > 0.5 && r.h > 0.5).map(r => ({ ...r }))
       .sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2) || a.x - b.x);
@@ -431,8 +471,7 @@
     return out;
   };
 
-  /* ================= HistoryManager (Command Pattern, sıfır kopya) ================= */
-  // doc arayüzü: addStrokes(list), removeStrokes(list), touch(list), invalidate(bbox)
+  /* ================= HistoryManager (Command Pattern) ================= */
   const bboxOfStrokes = list => list.reduce((acc, s) => Geo.union(acc, s.bbox), null);
   const freeStroke = s => { s.pts = null; s._path = null; s.dead = true; };
 
@@ -440,7 +479,6 @@
     constructor(doc, strokes) { this.doc = doc; this.strokes = strokes; this.label = 'Çizim'; }
     do() { this.doc.addStrokes(this.strokes); this.dirtyBBox = bboxOfStrokes(this.strokes); }
     undo() { this.doc.removeStrokes(this.strokes); this.dirtyBBox = bboxOfStrokes(this.strokes); }
-    // geri alınmış halde redo yığınından düşerse çizgiler kalıcı silinir
     permanentlyRemove(where) { if (where === 'redo') this.strokes.forEach(freeStroke); }
   }
   class EraseStrokesCommand {
@@ -452,7 +490,6 @@
     }
     undo() { this.doc.removeStrokes(this.added); this.doc.addStrokes(this.removed); this.applied = false; this.dirtyBBox = Geo.union(bboxOfStrokes(this.removed), bboxOfStrokes(this.added)); }
     permanentlyRemove(where) { (where === 'undo' ? this.removed : this.added).forEach(freeStroke); }
-    // Canlı silgi oturumunda değişiklikler zaten uygulandı
     static fromSession(doc, removed, added) { const c = new EraseStrokesCommand(doc, removed, added); c.applied = true; return c; }
   }
   class TransformStrokesCommand {
@@ -499,7 +536,7 @@
   class TouchGestureRecognizer {
     constructor(opts) {
       this.MOVE_SLOP_PX = 12; this.TAP_MS = 280; this.PALM_MS = 150;
-      this.o = opts; // { onTransform(dx,dy,scale,cx,cy), onTransformEnd(), onTap(count), isPenBusy() }
+      this.o = opts;
       this.pts = new Map(); this.reset();
     }
     reset() { this.isTransforming = false; this.maxCount = 0; this.startTime = 0; this.cancelled = false; this.anchor = null; }
@@ -516,7 +553,7 @@
     _resetAnchors() { this.anchor = { c: this._centroid(), d: this._dist() }; }
     get active() { return this.pts.size > 0; }
     down(e) {
-      if (this.o.isPenBusy()) { this.cancelled = true; return; }
+      if (!e || this.o.isPenBusy()) { this.cancelled = true; return; }
       if (!this.pts.size) { this.reset(); this.startTime = performance.now(); }
       this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
       this.maxCount = Math.max(this.maxCount, this.pts.size);
@@ -555,7 +592,7 @@
   class SelectionGizmo {
     constructor(strokes, zoom) {
       this.strokes = strokes;
-      const b = bboxOfStrokes(strokes), pad = 6 / zoom;
+      const b = bboxOfStrokes(strokes) || { minX: 0, minY: 0, maxX: 10, maxY: 10 }, pad = 6 / zoom;
       this.box = { cx: (b.minX + b.maxX) / 2, cy: (b.minY + b.maxY) / 2, w: b.maxX - b.minX + pad * 2, h: b.maxY - b.minY + pad * 2, angle: 0 };
       this.live = new Affine2D();
       this.drag = null;
@@ -569,7 +606,6 @@
       return [box.cx + lx * c - ly * s, box.cy + lx * s + ly * c];
     }
     rotHandleOffset(zoom) { return this.box.h / 2 + 30 / zoom; }
-    // Tutamaç algılama yerel koordinatta, yarıçap 22 / zoom
     hitTest(x, y, zoom) {
       const [lx, ly] = this.toLocal(x, y), r = 22 / zoom, hw = this.box.w / 2, hh = this.box.h / 2;
       if (Math.hypot(lx, ly + this.rotHandleOffset(zoom)) <= r) return 'rotate';
@@ -590,13 +626,13 @@
       } else if (d.kind === 'rotate') {
         let ang = b0.angle + Math.atan2(y - b0.cy, x - b0.cx) - d.a0;
         const deg = ((ang * 180 / Math.PI) % 360 + 360) % 360;
-        for (const t of [0, 90, 180, 270, 360]) if (Math.abs(deg - t) <= 4) { ang = t * Math.PI / 180; break; }   // manyetik hizalama
+        for (const t of [0, 90, 180, 270, 360]) if (Math.abs(deg - t) <= 4) { ang = t * Math.PI / 180; break; }
         const delta = ang - b0.angle;
         this.live = Affine2D.chain(Affine2D.translate(b0.cx, b0.cy), Affine2D.rotate(delta), Affine2D.translate(-b0.cx, -b0.cy));
         this.box = { ...b0, angle: ang };
       } else {
         const sign = { nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1] }[d.kind];
-        const ox = -sign[0] * b0.w / 2, oy = -sign[1] * b0.h / 2;                // karşı köşe (yerel)
+        const ox = -sign[0] * b0.w / 2, oy = -sign[1] * b0.h / 2;
         const c = Math.cos(-b0.angle), s = Math.sin(-b0.angle);
         const lx = (x - b0.cx) * c - (y - b0.cy) * s, ly = (x - b0.cx) * s + (y - b0.cy) * c;
         const sx = Math.max(0.05, (lx - ox) * sign[0] / b0.w), sy = Math.max(0.05, (ly - oy) * sign[1] / b0.h);
@@ -607,7 +643,6 @@
       }
     }
     end() { const m = this.live; this.live = new Affine2D(); this.drag = null; return m; }
-    // ctx dünya dönüşümünde
     draw(ctx, zoom) {
       const { w, h, angle, cx, cy } = this.box;
       ctx.save();
@@ -647,9 +682,8 @@
     ['grid', 'Kareli'], ['mm', 'Milimetrik'], ['dots', 'Noktalı'], ['cornell', 'Cornell']
   ];
   const LINE_GAP = { 'lined-n': 24, 'lined-m': 32, 'lined-w': 42, cornell: 32 };
-  const TOP = 96; // çizgili sayfalarda başlık boşluğu
+  const TOP = 96;
 
-  // CSS arka planı (sayfa div'i veya sınırsız tuval için). scale: px / dünya birimi
   ON.paperCSS = (paper, scale = 1, ox = 0, oy = 0, paged = true) => {
     const th = ON.PAPER_THEMES[paper.theme] || ON.PAPER_THEMES.white;
     const t = paper.template;
@@ -671,7 +705,6 @@
     } else if (LINE_GAP[t]) {
       const g = LINE_GAP[t] * scale;
       if (paged) {
-        // Üstte başlık boşluğu bırakılır, çizgiler TOP'tan başlar
         out.backgroundImage = `linear-gradient(to bottom, ${th.bg} 0 ${TOP * scale}px, transparent ${TOP * scale}px), ${lin('to bottom', th.line, g)}`;
         out.backgroundPosition = `0 0, ${ox}px ${oy + TOP * scale}px`;
       } else {
@@ -682,7 +715,6 @@
     return out;
   };
 
-  // Tuvale kağıt çizimi (dışa aktarma, önizleme). ctx dünya dönüşümünde; rect: sayfa dünyası
   ON.drawPaper = (ctx, rect, paper, opts = {}) => {
     const th = ON.PAPER_THEMES[opts.forceLight && paper.theme === 'dark' ? 'white' : paper.theme] || ON.PAPER_THEMES.white;
     const { x, y, w, h } = rect, t = paper.template, lw = opts.lineWidth || 1;
@@ -721,7 +753,7 @@
   };
   ON.CORNELL = { top: TOP - 8, cue: 200, summary: 220 };
 
-  /* ================= S Pen Yan Tuş Silgi Geçişi ================= */
+  /* ================= S Pen Yan Tuş Yedek Desteği (Çakışma Korumalı) ================= */
   ON.isPenEraserButton = (e) => {
     if (!e || (e.pointerType !== 'pen' && e.pointerType !== 'eraser')) return false;
     return e.pointerType === 'eraser' || (e.buttons & 32) !== 0 || (e.buttons & 2) !== 0 || e.button === 5;
@@ -732,7 +764,12 @@
     let barrelEraserActive = false;
     let previousToolBtn = null;
 
+    // Ana orkestratör (app.js) ON.settings.spenAction üzerinden silgi/kement/geri al/AI yönetiyorsa
+    // burada ikinci kez araç değiştirerek çakışma yaratma.
+    const hasCoreSpenManager = () => Boolean(ON.app && ON.settings);
+
     const activateBarrelEraser = () => {
+      if (hasCoreSpenManager()) return;
       const eraserBtn = document.querySelector('#toolBtns [data-tool="eraser"]');
       if (!eraserBtn || eraserBtn.classList.contains('on')) return;
       previousToolBtn = document.querySelector('#toolBtns .ico.on') || document.querySelector('#toolBtns [data-tool="pen"]');
@@ -748,10 +785,12 @@
     };
 
     window.addEventListener('pointerdown', (e) => {
+      if (hasCoreSpenManager()) return;
       if (ON.isPenEraserButton(e) && !barrelEraserActive) activateBarrelEraser();
     }, true);
 
     window.addEventListener('pointermove', (e) => {
+      if (hasCoreSpenManager()) return;
       if (e.pointerType !== 'pen' && e.pointerType !== 'eraser') return;
       if (ON.isPenEraserButton(e)) {
         if (!barrelEraserActive) activateBarrelEraser();
