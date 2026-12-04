@@ -26,9 +26,26 @@
   }
   ON.saveSettings = () => LS.set('on-settings', ON.settings);
 
+  /* ================= Matematik onarıcı (\sqrt5262,028 gibi bozuk LaTeX) ================= */
+  ON.fixMath = (text) => {
+    let s = String(text == null ? '' : text);
+    if (s.indexOf('\\') === -1) return s;
+    // 1) \sqrt / \frac gibi komutlarda eksik süslü parantezleri tamamla
+    s = s.replace(/\\sqrt\s*(?![\[{\\])(\d+(?:[.,]\d+)?|[A-Za-z](?![A-Za-z]))/g, '\\sqrt{$1}');
+    s = s.replace(/\\(d?frac)\s*(\d)\s*(\d)/g, '\\$1{$2}{$3}');
+    // 2) $ ... $ dışında kalan çıplak LaTeX komutlarını $...$ içine al; içindekilerde ondalık virgülü düzelt
+    const parts = s.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
+    const bare = /\\[A-Za-z]+(?:\s*\{[^{}]*\}){0,2}/g;
+    return parts.map((seg, i) => {
+      if (i % 2 === 1) return seg.replace(/(\d),(?=\d)/g, '$1{,}');
+      return seg.replace(bare, m => '$' + m.replace(/(\d),(?=\d)/g, '$1{,}') + '$');
+    }).join('');
+  };
+
   /* ================= Markdown + KaTeX ================= */
   ON.md = (t) => {
     const blocks = [];
+    t = ON.fixMath(t);
     t = String(t || '').replace(/\$\$[\s\S]+?\$\$/g, m => `\u0000${blocks.push(m) - 1}\u0000`);
     const h = esc(t)
       .replace(/^#{3,6} (.*)$/gm, '<h4>$1</h4>').replace(/^#{1,2} (.*)$/gm, '<h3>$1</h3>')
@@ -457,7 +474,7 @@ satır içi $...$, blok $$...$$. Giriş/kapanış cümlesi yazma. Emin olmadığ
   }
 
   function formatRichText(raw) {
-    let html = esc(String(raw || ''));
+    let html = esc(ON.fixMath ? ON.fixMath(raw || '') : String(raw || ''));
     html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
     html = html.replace(/\n/g, '<br>');
