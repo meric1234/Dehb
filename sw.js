@@ -1,4 +1,4 @@
-const CACHE_NAME = 'odak-not-v7-fixed';
+const CACHE_NAME = 'odak-not-v8-fixed';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const APP_SHELL = [
   './focus-studio.js',
   './focus-studio.css',
   './paste-tools.js',
+  './mp3-player.js',
   './manifest.webmanifest'
 ];
 
