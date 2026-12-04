@@ -13,7 +13,7 @@ kement hızlı AI menüsü ve S Pen / dokunmatik erişilebilirlik.
 --safe-t: env(safe-area-inset-top, 0px);
 color-scheme: dark;
 }
-​/* ================= 8 Renkli Arayüz Teması ================= */
+/* ================= 8 Renkli Arayüz Teması ================= */
 :root[data-theme="amoled"] {
 --bg: #000000; --surface: #09090B; --surface-2: #121216; --border: rgba(255, 255, 255, 0.12);
 --text: #FAFAFA; --text-2: #A1A1AA; --glass: rgba(9, 9, 11, 0.88); color-scheme: dark;
@@ -48,7 +48,7 @@ color-scheme: dark;
 --accent: #B45309; --accent-h: #92400E; --glow: #D97706;
 --text: #2C1E12; --text-2: #5C432C; --glass: rgba(247, 239, 224, 0.92); color-scheme: light;
 }
-​.theme-swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+.theme-swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
 .theme-swatch-btn {
 display: flex; align-items: center; gap: 6px; padding: 7px 8px; min-height: 36px;
 border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2);
@@ -57,7 +57,7 @@ font-size: 11.5px; font-weight: 500; text-align: left; transition: border-color 
 .theme-swatch-btn:hover { border-color: var(--accent); }
 .theme-swatch-btn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .theme-swatch-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1px solid rgba(128,128,128,.4); }
-​{ box-sizing: border-box; min-width: 0; }
+{ box-sizing: border-box; min-width: 0; }
 html, body {
 margin: 0; height: 100%; height: 100dvh; background: var(--bg); color: var(--text);
 font: 15px/1.5 Inter, system-ui, -apple-system, sans-serif; overflow: hidden;
@@ -80,11 +80,11 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .row.center { justify-content: center; }
 .flip svg { transform: rotate(180deg); }
 [hidden] { display: none !important; }
-​/* Özel kaydırma çubukları */
+/* Özel kaydırma çubukları */
 .pane, #out, .sg-list, .sg-quiz, .snote-b, .card { scrollbar-width: thin; scrollbar-color: rgba(148,163,184,.28) transparent; }
 .pane::-webkit-scrollbar, #out::-webkit-scrollbar, .sg-list::-webkit-scrollbar, .snote-b::-webkit-scrollbar, .card::-webkit-scrollbar { width: 6px; height: 6px; }
 .pane::-webkit-scrollbar-thumb, #out::-webkit-scrollbar-thumb, .sg-list::-webkit-scrollbar-thumb, .snote-b::-webkit-scrollbar-thumb, .card::-webkit-scrollbar-thumb { background: rgba(148,163,184,.28); border-radius: 999px; }
-​/* ---------- Ortak bileşenler ---------- */
+/* ---------- Ortak bileşenler ---------- */
 .ico { width: 44px; height: 44px; display: grid; place-items: center; color: var(--text-2); flex: none; position: relative; transition: background .15s, color .15s; }
 .ico:hover { color: var(--text); background: var(--surface-2); }
 .ico.on { color: #fff; background: var(--accent); box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35); }
@@ -120,12 +120,12 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--glow); animation: pulse 1s infinite; }
 .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes pulse { 50% { opacity: .25; } }
-​/* ---------- Yerleşim ---------- */
+/* ---------- Yerleşim ---------- */
 #app { display: flex; height: 100%; }
 #side { width: var(--sb); flex: none; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; transition: margin .2s ease; z-index: 20; padding-top: var(--safe-t); }
 #app.side-closed #side, #app.zen #side { margin-left: calc(-1 * var(--sb)); }
 #main { flex: 1; position: relative; display: flex; flex-direction: column; }
-​/* ---------- Sol panel ---------- */
+/* ---------- Sol panel ---------- */
 .side-h { display: flex; align-items: center; padding: 14px 10px 6px 16px; }
 .brand { flex: 1; font-weight: 600; letter-spacing: .2px; background: linear-gradient(135deg, var(--text), var(--glow)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 4px 8px 8px; border-bottom: 1px solid var(--border); }
@@ -170,7 +170,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .res:hover { background: var(--surface-2); }
 .res b { color: var(--text); font-weight: 500; display: block; margin-bottom: 2px; font-size: 13px; }
 .res mark { background: #FDE047; color: #0F172A; border-radius: 3px; padding: 0 2px; }
-​/* ---------- Üst şerit ---------- */
+/* ---------- Üst şerit ---------- */
 #top { display: flex; align-items: center; gap: 2px; padding: calc(6px + var(--safe-t)) 10px 6px; border-bottom: 1px solid var(--border); background: var(--bg); z-index: 15; transition: transform .2s ease, opacity .2s; }
 #title { flex: 1; background: transparent; border: 0; font-size: 19px; font-weight: 600; padding: 6px 8px; }
 #title:hover { background: var(--surface); }
@@ -185,7 +185,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #app.zen #top { position: absolute; left: 0; right: 0; top: 0; transform: translateY(-100%); opacity: 0; }
 #app.zen #top:hover, #app.zen.peek #top { transform: none; opacity: 1; }
 #app.zen #minimap { display: none; }
-​/* ---------- Tuval / dünya ---------- */
+/* ---------- Tuval / dünya ---------- */
 #stage { flex: 1; position: relative; overflow: hidden; touch-action: none; overscroll-behavior: none; background: #06080D; }
 :root[data-theme="paper"] #stage { background: #CBD5E1; }
 :root[data-theme="sepia"] #stage { background: #D8C9AE; }
@@ -202,7 +202,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #stage[data-cursor="eraser"] { cursor: cell; }
 #stage[data-cursor="text"] { cursor: text; }
 #stage[data-cursor="lasso"] { cursor: crosshair; }
-​.page { position: absolute; box-shadow: 0 8px 28px rgba(0,0,0,.55); overflow: hidden; background: #fff; }
+.page { position: absolute; box-shadow: 0 8px 28px rgba(0,0,0,.55); overflow: hidden; background: #fff; }
 .page .pdf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .page.dark-pdf .pdf-canvas { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.95); }
 .page .page-no { position: absolute; right: 10px; bottom: 6px; font-size: 11px; color: rgba(148,163,184,.65); pointer-events: none; }
@@ -212,14 +212,14 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .page.dark-pdf .search-hl { mix-blend-mode: normal; background: rgba(253,224,71,.35); }
 .flash { position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; border: 3px solid var(--glow); pointer-events: none; animation: flash 1.2s ease-out forwards; z-index: 5; }
 @keyframes flash { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
-​/* pdf.js metin katmanı (3.11) */
+/* pdf.js metin katmanı (3.11) */
 .textLayer { position: absolute; text-align: initial; inset: 0; overflow: hidden; line-height: 1; text-size-adjust: none; -webkit-text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2; pointer-events: none; user-select: text; -webkit-user-select: text; }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
 .textLayer ::selection { background: rgba(99,102,241,.35); }
 .textLayer br::selection { background: transparent; }
 .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: -1; cursor: default; user-select: none; }
 .textLayer .endOfContent.active { top: 0; }
-​/* Nesneler: metin kutusu ve görsel */
+/* Nesneler: metin kutusu ve görsel */
 .obj { position: absolute; }
 .obj.tbox { min-width: 40px; min-height: 1.4em; padding: 4px 6px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; border-radius: 4px; outline: none; }
 .obj.tbox[contenteditable="true"] { box-shadow: 0 0 0 1.5px var(--glow); background: rgba(34,211,238,.06); cursor: text; user-select: text; -webkit-user-select: text; }
@@ -231,7 +231,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .obj .oh.dl { right: -11px; top: -11px; display: none; place-items: center; background: #E11D48; }
 .obj.sel .oh.dl { display: grid; }
 .obj .oh.dl svg { width: 12px; height: 12px; }
-​/* ---------- Yapışkan kartlar ---------- */
+/* ---------- Yapışkan kartlar ---------- */
 .snote { position: absolute; pointer-events: auto; border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.42); display: flex; flex-direction: column; overflow: hidden; font-size: 14px; line-height: 1.55; }
 .snote.t-krem { background: #FFF8E7; color: #1E293B; --edge: #EFE3C4; }
 .snote.t-nane { background: #E2F7EE; color: #0F2E24; --edge: #BDE5D4; }
@@ -253,11 +253,11 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .snote.folded .snote-b, .snote.folded .snote-rz { display: none; }
 .snote-rz { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, var(--edge) 55%); }
 .snote-export { box-shadow: none; border-radius: 12px; }
-​/* ---------- Boş durum ---------- */
+/* ---------- Boş durum ---------- */
 #empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; z-index: 7; color: var(--text-2); padding: 20px; }
 #empty p { margin: 0 0 14px; line-height: 1.7; }
 #empty b { color: var(--text); font-weight: 600; }
-​/* ---------- Yüzen çubuklar ---------- */
+/* ---------- Yüzen çubuklar ---------- */
 .floatbar { position: absolute; z-index: 12; display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.55); max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; }
 .floatbar::-webkit-scrollbar { display: none; }
 .floatbar button { min-height: 40px; min-width: 40px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 13.5px; white-space: nowrap; flex: none; }
@@ -267,12 +267,12 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .floatbar .dot { width: 16px; height: 16px; }
 #selColors { display: flex; flex: none; }
 #selColors button { padding: 0; width: 40px; justify-content: center; }
-​#minimap { position: absolute; right: 14px; bottom: calc(88px + var(--safe-b)); width: 104px; height: 150px; z-index: 9; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 10px; touch-action: none; cursor: pointer; }
+#minimap { position: absolute; right: 14px; bottom: calc(88px + var(--safe-b)); width: 104px; height: 150px; z-index: 9; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 10px; touch-action: none; cursor: pointer; }
 #backBtn { position: absolute; right: 14px; bottom: calc(250px + var(--safe-b)); z-index: 9; }
 #app.no-mini #backBtn { bottom: calc(88px + var(--safe-b)); }
 #app.no-mini #minimap { display: none; }
 #zenExit { position: absolute; right: 14px; top: calc(12px + var(--safe-t)); z-index: 9; }
-​#tools { position: absolute; left: 50%; bottom: calc(18px + var(--safe-b)); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 14px 36px rgba(0,0,0,.55); z-index: 11; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none; }
+#tools { position: absolute; left: 50%; bottom: calc(18px + var(--safe-b)); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 14px 36px rgba(0,0,0,.55); z-index: 11; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none; }
 #tools.placed { transform: none; }
 #tools::-webkit-scrollbar { display: none; }
 #tools .tgroup { display: flex; align-items: center; }
@@ -291,7 +291,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .colorpick { cursor: pointer; overflow: hidden; }
 .colorpick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; padding: 0; border: 0; }
 .ico .badge { position: absolute; right: 5px; bottom: 5px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--surface); }
-​.pop { position: absolute; z-index: 13; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.6); display: grid; gap: 8px; min-width: 240px; }
+.pop { position: absolute; z-index: 13; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.6); display: grid; gap: 8px; min-width: 240px; }
 .pop .lbl { padding: 2px 2px 0; }
 .pop .opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 44px; text-align: left; width: 100%; color: var(--text-2); }
 .pop .opt:hover { background: var(--surface-2); }
@@ -299,7 +299,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .pop .opt small { display: block; font-size: 12px; color: var(--text-2); }
 .pop input[type=range] { padding: 0; accent-color: var(--glow); background: transparent; border: 0; }
 #timerPop { position: fixed; top: 54px; right: 120px; z-index: 45; }
-​/* ---------- Asistan ---------- */
+/* ---------- Asistan ---------- */
 #ai { position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 100%); background: var(--surface); border-left: 1px solid var(--border); transform: translateX(105%); transition: transform .22s ease; z-index: 25; display: flex; flex-direction: column; }
 #ai.on { transform: none; }
 .ai-h { display: flex; align-items: center; padding: 12px 10px 8px 18px; border-bottom: 1px solid var(--border); }
@@ -321,7 +321,7 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 #out .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 #outActs { padding: 0 16px calc(14px + var(--safe-b)); }
 #outActs .btn { flex: 1; justify-content: center; }
-​/* ---------- Açılır pencereler ---------- */
+/* ---------- Açılır pencereler ---------- */
 .modal { position: fixed; inset: 0; background: rgba(4, 6, 11, 0.76); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: none; place-items: center; z-index: 50; padding: 16px; }
 .modal.on { display: grid; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(480px, 100%); display: grid; gap: 10px; max-height: calc(100dvh - 32px); overflow: auto; }
@@ -337,9 +337,9 @@ svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width:
 .sg-item small { display: block; color: var(--text-2); font-size: 12.5px; margin-top: 2px; }
 .sg-item em { color: var(--text-2); }
 .sg-quiz { max-height: 40vh; overflow: auto; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); user-select: text; -webkit-user-select: text; line-height: 1.6; }
-
+#toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 60; background: var(--surface-2); border: 1px solid var(--border); padding: 8px 14px; border-radius: 10px; font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity .2s; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
 #toast.on { opacity: 1; }
-​/* ================= Kement Hızlı AI Menüsü ================= */
+/* ================= Kement Hızlı AI Menüsü ================= */
 #gizmoBar {
 gap: 4px;
 padding: 5px 6px;
@@ -351,7 +351,7 @@ box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06) i
 #gizmoBar .gz-quick.acc { background: rgba(99, 102, 241, 0.24); color: var(--glow); border: 1px solid rgba(125, 211, 252, 0.3); }
 #gizmoBar .gz-quick.acc:hover { background: var(--accent); color: #fff; }
 #gizmoBar.is-busy { opacity: 0.6; pointer-events: none; }
-​@media (max-width: 820px) {
+@media (max-width: 820px) {
 #side { position: absolute; z-index: 30; height: 100%; box-shadow: 10px 0 30px rgba(0,0,0,.5); }
 #saved, .ai-btn .lbl-t { display: none; }
 #minimap { width: 80px; height: 116px; }
