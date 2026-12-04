@@ -60,7 +60,7 @@
   }
 
   function formatRichText(raw) {
-    let html = esc(String(raw || ''));
+    let html = esc(window.ON && window.ON.fixMath ? window.ON.fixMath(raw || '') : String(raw || ''));
     html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
     html = html.replace(/\n/g, '<br>');
