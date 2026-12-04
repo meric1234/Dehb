@@ -13,6 +13,7 @@ function prettifyMathText(raw) {
 
   const convertExpr = expr => {
     let t = String(expr || '').trim();
+    t = t.replace(/\\sqrt\s*(?![\[{])(\d+(?:[.,]\d+)?|[A-Za-z])/g, '\\sqrt{$1}');
     t = t.replace(/\\text\{([^}]*)\}|\\mathrm\{([^}]*)\}|\\mathbf\{([^}]*)\}/g, (_, a, b, c) => (a || b || c || ''));
     t = t.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)');
     t = t.replace(/\\sqrt\{([^{}]+)\}/g, '√($1)');
@@ -48,6 +49,7 @@ function prettifyMathText(raw) {
   let out = raw;
   out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, inner) => '\n' + convertExpr(inner) + '\n');
   out = out.replace(/(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)/g, (_, inner) => convertExpr(inner));
+  out = out.replace(/\\sqrt\s*\{([^{}]+)\}/g, '√($1)').replace(/\\sqrt\s*(\d+(?:[.,]\d+)?|[A-Za-z])/g, '√($1)');
   return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 window.prettifyMathText = prettifyMathText;
