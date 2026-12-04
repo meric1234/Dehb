@@ -62,7 +62,7 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       return fetch(req).then(res => {
         if (res && res.status === 200) {
-          const copy = res.clone();
+          const copy = res.clone
           caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
         }
         return res;
