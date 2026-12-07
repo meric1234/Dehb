@@ -327,7 +327,9 @@
     <input type="range" id="os-vol-range" class="os-collapsible" min="0" max="1" step="0.05" value="${currentVolume}" title="Ses seviyesi" aria-label="Ses seviyesi" />
     <input type="file" id="os-local-audio" accept="audio/*,.mp3,.m4a,.wav,.ogg" hidden />
     <button type="button" class="os-btn os-collapse-btn" id="os-collapse-btn" title="Paneli daralt / genişlet" aria-label="Paneli daralt veya genişlet">${saved.collapsed ? '▸' : '▾'}</button>
+    <button type="button" class="os-btn os-close-btn" id="os-close-btn" title="Paneli gizle (üstteki düğmeden tekrar açılır)" aria-label="Paneli gizle">✕</button>
   `;
+  if (saved.hidden) dock.hidden = true;
   document.body.appendChild(dock);
 
   const readout = document.getElementById('os-time-readout');
@@ -500,6 +502,26 @@
     collapseBtn.textContent = collapsed ? '▸' : '▾';
     saveState({ collapsed });
   });
+
+  /* Paneli tamamen gizle / üst çubuktaki düğmeyle tekrar göster (sayaç arka planda çalışmaya devam eder) */
+  const setDockHidden = (h) => {
+    dock.hidden = !!h;
+    saveState({ hidden: !!h });
+    const hb = document.getElementById('osDockBtn');
+    if (hb) hb.classList.toggle('on', !h);
+  };
+  document.getElementById('os-close-btn').addEventListener('click', () => setDockHidden(true));
+  (function mountDockToggle() {
+    const ref = document.getElementById('mp3Btn');
+    if (!ref || document.getElementById('osDockBtn')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = 'osDockBtn'; b.className = ref.className.replace(/\bon\b/, '').trim();
+    b.title = 'Odak sayaç panelini göster / gizle'; b.setAttribute('aria-label', 'Odak sayaç panelini göster veya gizle');
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><path d="M3 15h8M3 19h5"/></svg>';
+    ref.parentNode.insertBefore(b, ref);
+    b.classList.toggle('on', !dock.hidden);
+    b.addEventListener('click', (e) => { e.stopPropagation(); setDockHidden(!dock.hidden); });
+  })();
 
   /* Sürüklenebilir Stüdyo Çubuğu */
   (() => {
