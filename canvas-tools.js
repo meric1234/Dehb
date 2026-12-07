@@ -647,7 +647,7 @@
       const { w, h, angle, cx, cy } = this.box;
       ctx.save();
       ctx.translate(cx, cy); ctx.rotate(angle);
-      ctx.lineWidth = 1.5 / zoom; ctx.strokeStyle = '#22D3EE'; ctx.setLineDash([6 / zoom, 4 / zoom]);
+      ctx.lineWidth = 1.5 / zoom; ctx.strokeStyle = '#9DB0EC'; ctx.setLineDash([6 / zoom, 4 / zoom]);
       ctx.strokeRect(-w / 2, -h / 2, w, h);
       ctx.setLineDash([]);
       const ro = this.rotHandleOffset(zoom);
@@ -657,7 +657,7 @@
       for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]) {
         ctx.beginPath(); ctx.rect(x - hs, y - hs, hs * 2, hs * 2); ctx.fill(); ctx.stroke();
       }
-      ctx.beginPath(); ctx.arc(0, -ro, 9 / zoom, 0, Math.PI * 2); ctx.fillStyle = '#6366F1'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -ro, 9 / zoom, 0, Math.PI * 2); ctx.fillStyle = '#6B7BE0'; ctx.fill(); ctx.stroke();
       ctx.strokeStyle = '#F1F5F9'; ctx.lineWidth = 1.4 / zoom;
       ctx.beginPath(); ctx.arc(0, -ro, 4.5 / zoom, -2.6, 1.2); ctx.stroke();
       ctx.restore();
