@@ -1,4 +1,4 @@
-const CACHE_NAME = 'odak-not-v8-fixed';
+const CACHE_NAME = 'odak-not-v9-fixed';
 const APP_SHELL = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const APP_SHELL = [
   './focus-studio.css',
   './paste-tools.js',
   './mp3-player.js',
+  './study-hub.js',
   './manifest.webmanifest'
 ];
 
@@ -56,7 +57,7 @@ self.addEventListener('fetch', event => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then(cached => cached || caches.match('./index.html')))
+        .catch(() => caches.match(req).then(cached => cached || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
     );
     return;
   }
