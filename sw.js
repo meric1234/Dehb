@@ -1,8 +1,9 @@
-const CACHE_NAME = 'odak-not-v9-fixed';
+const CACHE_NAME = 'odak-not-v10-fixed';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
+  './boot-guard.js',
   './storage.js',
   './canvas-tools.js',
   './pdf-engine.js',
@@ -75,3 +76,4 @@ self.addEventListener('fetch', event => {
     })
   );
 });
+
