@@ -3,45 +3,45 @@ Odak Not — focus-studio.css
 8 Arayüz Teması (Obsidian, AMOLED, Zümrüt, Kehribar, Siber, Nord,
 Klasik Kağıt, Sıcak Sepya) ile Tam Uyumlu Yüzen Odak Stüdyosu Stilleri
 ===================================================================== */
-​:root {
+:root {
 --bg-primary: #0B0E14;
 --bg-secondary: #121722;
 --surface-glass: rgba(18, 23, 34, 0.88);
 --border-subtle: rgba(255, 255, 255, 0.11);
 --text-main: #F1F5F9;
 --text-muted: #94A3B8;
---accent-indigo: #6366F1;
---accent-cyan: #22D3EE;
+--accent-indigo: #6B7BE0;
+--accent-cyan: #9DB0EC;
 --accent-emerald: #10B981;
 --shadow-studio: 0 14px 34px rgba(0, 0, 0, 0.46);
 }
-​[data-theme="amoled"] {
+[data-theme="amoled"] {
 --bg-primary: #000000;
 --bg-secondary: #0A0A0D;
 --surface-glass: rgba(8, 8, 12, 0.92);
 --border-subtle: rgba(255, 255, 255, 0.14);
 }
-​[data-theme="emerald"] {
+[data-theme="emerald"] {
 --bg-primary: #051612;
 --bg-secondary: #09221C;
 --surface-glass: rgba(8, 28, 23, 0.9);
 }
-​[data-theme="amber"] {
+[data-theme="amber"] {
 --bg-primary: #160F0B;
 --bg-secondary: #211610;
 --surface-glass: rgba(30, 20, 15, 0.9);
 }
-​[data-theme="cyber"] {
+[data-theme="cyber"] {
 --bg-primary: #0F0A1F;
 --bg-secondary: #17102E;
 --surface-glass: rgba(21, 14, 42, 0.9);
 }
-​[data-theme="nord"] {
+[data-theme="nord"] {
 --bg-primary: #121922;
 --bg-secondary: #19222E;
 --surface-glass: rgba(22, 31, 43, 0.9);
 }
-​[data-theme="paper"],
+[data-theme="paper"],
 [data-theme="light"],
 body.light-theme {
 --bg-primary: #F8FAFC;
@@ -50,11 +50,11 @@ body.light-theme {
 --border-subtle: rgba(15, 23, 42, 0.13);
 --text-main: #0F172A;
 --text-muted: #475569;
---accent-indigo: #4F46E5;
---accent-cyan: #0284C7;
+--accent-indigo: #5663CC;
+--accent-cyan: #4C7FB0;
 --shadow-studio: 0 12px 28px rgba(15, 23, 42, 0.12);
 }
-​[data-theme="sepia"] {
+[data-theme="sepia"] {
 --bg-primary: #F7EFE0;
 --bg-secondary: #EFE4CF;
 --surface-glass: rgba(247, 239, 224, 0.94);
@@ -65,7 +65,7 @@ body.light-theme {
 --accent-cyan: #0F766E;
 --shadow-studio: 0 12px 28px rgba(68, 49, 28, 0.14);
 }
-​/* Yüzen Odak Stüdyosu Paneli — Üst Sağda, Alt Kalem Çubuğunu Engellemez */
+/* Yüzen Odak Stüdyosu Paneli — Üst Sağda, Alt Kalem Çubuğunu Engellemez */
 #odak-studio-dock {
 position: fixed;
 top: 56px;
@@ -90,7 +90,7 @@ transition: opacity 0.2s ease, transform 0.2s ease, right 0.22s ease;
 user-select: none;
 -webkit-user-select: none;
 }
-​/* Zen modunda dikkat dağıtmayan yarı saydam görünüm */
+/* Zen modunda dikkat dağıtmayan yarı saydam görünüm */
 #app.zen #odak-studio-dock {
 opacity: 0.42;
 }
@@ -98,7 +98,7 @@ opacity: 0.42;
 #app.zen #odak-studio-dock:focus-within {
 opacity: 1;
 }
-​/* Daraltılmış mini hap görünümü */
+/* Daraltılmış mini hap görünümü */
 #odak-studio-dock.is-collapsed .os-collapsible {
 display: none !important;
 }
@@ -106,7 +106,7 @@ display: none !important;
 padding: 5px 8px;
 gap: 5px;
 }
-​.os-grip {
+.os-grip {
 border: none;
 background: transparent;
 color: var(--text-muted);
@@ -120,18 +120,18 @@ line-height: 1;
 .os-grip:active {
 cursor: grabbing;
 }
-​.os-divider {
+.os-divider {
 width: 1px;
 height: 18px;
 background: var(--border-subtle);
 }
-​.os-tabs {
+.os-tabs {
 display: flex;
 background: rgba(128, 128, 128, 0.14);
 border-radius: 9px;
 padding: 2px;
 }
-​.os-tab {
+.os-tab {
 border: none;
 background: transparent;
 color: var(--text-muted);
@@ -142,11 +142,11 @@ border-radius: 7px;
 cursor: pointer;
 transition: 0.15s ease;
 }
-​.os-tab.active {
+.os-tab.active {
 background: var(--accent, var(--accent-indigo));
 color: #fff;
 }
-​#os-time-readout {
+#os-time-readout {
 border: none;
 background: transparent;
 font-variant-numeric: tabular-nums;
@@ -161,13 +161,13 @@ cursor: pointer;
 border-radius: 7px;
 transition: background 0.15s ease, color 0.15s ease;
 }
-​#os-time-readout:hover {
+#os-time-readout:hover {
 background: rgba(128, 128, 128, 0.14);
 }
-​#os-time-readout.is-running {
+#os-time-readout.is-running {
 color: var(--accent-cyan);
 }
-​.os-btn {
+.os-btn {
 border: 1px solid var(--border-subtle);
 background: rgba(128, 128, 128, 0.08);
 color: var(--text-main);
@@ -178,21 +178,21 @@ font-weight: 600;
 cursor: pointer;
 transition: 0.15s ease;
 }
-​.os-btn:hover {
-background: rgba(99, 102, 241, 0.2);
+.os-btn:hover {
+background: color-mix(in srgb, var(--accent, var(--accent-indigo)) 18%, transparent);
 border-color: var(--accent, var(--accent-indigo));
 }
-​.os-btn.primary {
+.os-btn.primary {
 background: var(--accent, var(--accent-indigo));
 border-color: var(--accent, var(--accent-indigo));
 color: #fff;
 }
-​.os-collapse-btn {
+.os-collapse-btn {
 padding: 4px 7px;
 font-size: 11px;
 color: var(--text-muted);
 }
-​#os-sound-select {
+#os-sound-select {
 background-color: var(--bg-secondary);
 color: var(--text-main);
 border: 1px solid var(--border-subtle);
@@ -203,17 +203,17 @@ font-weight: 600;
 outline: none;
 cursor: pointer;
 }
-​#os-sound-select option {
+#os-sound-select option {
 background-color: var(--bg-secondary);
 color: var(--text-main);
 }
-​#os-vol-range {
+#os-vol-range {
 width: 56px;
 height: 14px;
 accent-color: var(--accent, var(--accent-indigo));
 cursor: pointer;
 }
-​#os-status-toast {
+#os-status-toast {
 position: fixed;
 top: 104px;
 right: 16px;
@@ -226,14 +226,14 @@ color: var(--text-main);
 font-size: 12px;
 font-weight: 600;
 box-shadow: var(--shadow-studio);
-opacity: 0
+opacity: 0;
 pointer-events: none;
 transition: opacity 0.2s ease;
 }
-​#os-status-toast.visible {
+#os-status-toast.visible {
 opacity: 1;
 }
-​@media (max-width: 680px) {
+@media (max-width: 680px) {
 #odak-studio-dock {
 top: 52px;
 right: 8px;
