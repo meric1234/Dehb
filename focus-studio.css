@@ -245,3 +245,6 @@ max-width: calc(100vw - 16px);
 width: 44px;
 }
 }
+#odak-studio-dock[hidden] { display: none !important; }
+#odak-studio-dock .os-close-btn { padding: 4px 8px; opacity: .75; }
+#odak-studio-dock .os-close-btn:hover { opacity: 1; }
