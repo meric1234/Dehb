@@ -460,6 +460,7 @@
         const oi = Number(optBtn.dataset.oi);
         if (!state.answers.has(qid)) {
           state.answers.set(qid, oi);
+          try { const qq = state.questions.find(x => x.id === qid); if (qq) window.dispatchEvent(new CustomEvent('on-quiz-answer', { detail: { q: qq, correct: oi === qq.answer } })); } catch {}
           draw();
         }
         return;
