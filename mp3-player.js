@@ -21,7 +21,11 @@
   audio.preload = 'auto';
   audio.loop = true;
   let loop = true;
-  let vol = parseFloat($('mp3Vol').value) || 0.6;
+  const LSK = 'on-music-v1';
+  const pref = (() => { try { return JSON.parse(localStorage.getItem(LSK) || '{}') || {}; } catch { return {}; } })();
+  const savePref = () => { try { localStorage.setItem(LSK, JSON.stringify(pref)); } catch {} };
+  let vol = typeof pref.vol === 'number' ? Math.min(1, Math.max(0, pref.vol)) : (parseFloat($('mp3Vol').value) || 0.6);
+  $('mp3Vol').value = vol;
   audio.volume = vol;
 
   let queue = [];          // kullanıcı MP3 listesi [{name,url}]
@@ -42,6 +46,9 @@
     ['mp3Seek', 'mp3Rew', 'mp3Fwd'].forEach(id => { $(id).disabled = !seekable; });
     $('mp3Next').hidden = queue.length < 2 || activePreset !== null;
     pop.querySelectorAll('[data-snd]').forEach(b => b.classList.toggle('active-snd', b.dataset.snd === activePreset));
+    const lb = $('mp3Last');
+    if (lb) { const show = mode === 'none' && pref.last && NAMES[pref.last]; lb.hidden = !show; if (show) lb.textContent = '▶ Son çalan: ' + NAMES[pref.last]; }
+    window.dispatchEvent(new CustomEvent('on-music-change'));
   }
 
   /* ---------- Web Audio sesleri ---------- */
@@ -106,6 +113,7 @@
         mode = 'synth';
         await startSynth(key);
       }
+      pref.last = key; savePref();
     } catch (err) {
       mode = 'none'; activePreset = null; setTrack('');
       window.ON?.app?.toast?.('Ses çalınamadı: ' + (err.message || err));
@@ -122,6 +130,17 @@
     setTrack(queue[qi].name);
     try { await audio.play(); } catch (err) { window.ON?.app?.toast?.('MP3 çalınamadı: ' + (err.message || err)); }
     refreshUI();
+  }
+
+  function setVol(v) {
+    vol = Math.min(1, Math.max(0, v));
+    audio.volume = vol;
+    if (synth) synth.gain.gain.value = synth.kind === 'rain' ? vol * 0.6 : vol;
+    const r = $('mp3Vol'); if (r && Number(r.value) !== vol) r.value = vol;
+    pref.vol = vol; savePref();
+  }
+  function stopPlayback() {
+    stopAll(); mode = 'none'; activePreset = null; setTrack(''); refreshUI();
   }
 
   /* ---------- Olaylar ---------- */
@@ -178,9 +197,7 @@
   });
 
   $('mp3Vol').addEventListener('input', e => {
-    vol = parseFloat(e.target.value) || 0;
-    audio.volume = vol;
-    if (synth) synth.gain.gain.value = synth.kind === 'rain' ? vol * 0.6 : vol;
+    setVol(parseFloat(e.target.value) || 0);
   });
   $('mp3Loop').addEventListener('click', () => {
     loop = !loop;
@@ -191,5 +208,27 @@
   document.addEventListener('pointerdown', e => {
     if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) pop.hidden = true;
   });
+  /* ---------- Ayarlar ve sayaç bağlantısı ---------- */
+  $('mp3AutoStart').checked = !!pref.autoStart;
+  $('mp3AutoStop').checked = pref.autoStop !== false;
+  $('mp3AutoStart').addEventListener('change', e => { pref.autoStart = e.target.checked; savePref(); });
+  $('mp3AutoStop').addEventListener('change', e => { pref.autoStop = e.target.checked; savePref(); });
+  $('mp3Last').addEventListener('click', () => { if (pref.last) playPreset(pref.last); });
+  window.addEventListener('on-timer-start', () => { if (pref.autoStart && pref.last && mode === 'none') playPreset(pref.last); });
+  window.addEventListener('on-timer-done', () => { if (pref.autoStop !== false && mode !== 'none') stopPlayback(); });
+
+  /* ---------- Diğer dosyalar için küçük API ---------- */
+  const ON = window.ON || (window.ON = {});
+  ON.music = {
+    names: NAMES,
+    toggle: key => playPreset(key),
+    start: key => { if (activePreset !== key) return playPreset(key); },
+    stop: stopPlayback,
+    current: () => activePreset,
+    last: () => pref.last || null,
+    vol: () => vol,
+    setVol,
+    open: () => { if (pop.hidden) btn.click(); }
+  };
   refreshUI();
 })();
