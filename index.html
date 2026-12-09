@@ -32,6 +32,10 @@
   #mp3Btn { position: relative; gap: 4px; width: auto; padding: 0 8px; }
   #mp3Btn.playing { color: #60a5fa; background: rgba(96, 165, 250, 0.14); }
   #mp3Name { font-size: 11px; font-weight: 600; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mp3-grp { font-size: 11px; font-weight: 600; opacity: .6; margin: 8px 0 4px; letter-spacing: .04em; text-transform: uppercase; }
+  .mp3-last { width: 100%; margin-top: 8px; }
+  .mp3-opt { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-top: 8px; opacity: .85; cursor: pointer; }
+  .mp3-opt input { width: 16px; height: 16px; flex: 0 0 auto; }
   #mp3Pop {
     position: fixed !important;
     width: 284px;
@@ -443,17 +447,22 @@
     <button type="button" class="btn" id="mp3Play" disabled>Oynat</button>
     <button type="button" class="btn" id="mp3Next" hidden>Sonraki</button>
   </div>
+  <button type="button" class="btn pri mp3-last" id="mp3Last" hidden></button>
+  <div class="mp3-grp">Odak</div>
   <div class="mp3-presets" id="adhdPresets">
-    <button type="button" class="btn" data-snd="fire">🔥 Şömine</button>
-    <button type="button" class="btn" data-snd="rain">🌧️ Yağmur</button>
-    <button type="button" class="btn" data-snd="piano">🎹 Piyano</button>
-    <button type="button" class="btn" data-snd="symphony">🎼 Senfoni</button>
-    <button type="button" class="btn" data-snd="lofi">🎧 Lo-Fi</button>
-    <button type="button" class="btn" data-snd="forest">🌲 Orman</button>
-    <button type="button" class="btn" data-snd="city">🏙️ Şehir</button>
+    <button type="button" class="btn" data-snd="brown">🧠 Brown Noise</button>
     <button type="button" class="btn" data-snd="gamma40">⚡ 40Hz Binaural</button>
     <button type="button" class="btn" data-snd="theta">🌊 6Hz Theta</button>
-    <button type="button" class="btn" data-snd="brown">🧠 Brown Noise</button>
+    <button type="button" class="btn" data-snd="lofi">🎧 Lo-Fi</button>
+    <button type="button" class="btn" data-snd="piano">🎹 Piyano</button>
+    <button type="button" class="btn" data-snd="symphony">🎼 Senfoni</button>
+  </div>
+  <div class="mp3-grp">Ortam</div>
+  <div class="mp3-presets">
+    <button type="button" class="btn" data-snd="rain">🌧️ Yağmur</button>
+    <button type="button" class="btn" data-snd="fire">🔥 Şömine</button>
+    <button type="button" class="btn" data-snd="forest">🌲 Orman</button>
+    <button type="button" class="btn" data-snd="city">🏙️ Şehir</button>
   </div>
   <div class="mp3-seek-box">
     <div class="mp3-seek-row">
@@ -471,6 +480,8 @@
     <input type="range" id="mp3Vol" min="0" max="1" step="0.05" value="0.6">
     <button type="button" class="btn ghost" id="mp3Loop">Döngü: Açık</button>
   </div>
+  <label class="mp3-opt"><input type="checkbox" id="mp3AutoStart"> Sayaç başlayınca son sesi çal</label>
+  <label class="mp3-opt"><input type="checkbox" id="mp3AutoStop" checked> Süre bitince sesi durdur</label>
 </div>
 
 <input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>
