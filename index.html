@@ -220,11 +220,18 @@
         <span id="mp3Name" hidden></span>
       </button>
       <button class="ico" id="studyBtn" data-icon="study" title="Çalışma özeti"></button>
-      <button class="ico" id="paperBtn" data-icon="paper" title="Kâğıt ve sayfa düzeni"></button>
-      <button class="ico" id="exportBtn" data-icon="export" title="PDF olarak dışa aktar"></button>
-      <button class="ico" id="zenBtn" data-icon="zen" title="Zen / odak modu (Z)"></button>
       <button class="ai-btn" id="aiOpen" title="Gemini çalışma asistanı"><span data-icon="sparkle"></span><span class="lbl-t">Asistan</span></button>
+      <button class="ico" id="moreMenuBtn" title="Diğer araçlar" aria-label="Diğer araçlar" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"/></svg>
+      </button>
     </header>
+    <div id="moreMenuPop" class="pop more-pop" data-ui hidden>
+      <div id="moreMenuList" class="more-list">
+        <button type="button" class="more-item" id="paperBtn"><span data-icon="paper"></span><span>Kâğıt ve düzen</span></button>
+        <button type="button" class="more-item" id="exportBtn"><span data-icon="export"></span><span>PDF olarak dışa aktar</span></button>
+        <button type="button" class="more-item" id="zenBtn"><span data-icon="zen"></span><span>Zen modu (Z)</span></button>
+      </div>
+    </div>
 
     <div id="stage">
       <div id="world"></div>

@@ -370,3 +370,70 @@ box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06) i
 .theme-swatches { grid-template-columns: repeat(2, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+/* ================= Minimal Stüdyo (Samsung Notes esintili düzen) ================= */
+svg { stroke-width: 1.6; }
+#top {
+  min-height: 46px;
+  padding: calc(4px + var(--safe-t)) 10px 4px;
+  gap: 2px;
+  background: var(--surface);
+}
+#top .ico { width: 38px; height: 38px; border-radius: 9px; }
+#top .ico svg { width: 19px; height: 19px; }
+#title { font-size: 16px; font-weight: 600; padding: 5px 8px; }
+#saved { font-size: 11.5px; opacity: .6; padding: 0 6px; }
+.ai-btn {
+  height: 32px; padding: 0 11px; margin-left: 4px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--glow);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: none; font-size: 13px;
+}
+.ai-btn:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); filter: none; }
+.ai-btn svg { width: 16px; height: 16px; }
+
+#stage { background: #161920; }
+:root[data-theme="amoled"] #stage { background: #1B1B1F; }
+.page { box-shadow: 0 6px 24px rgba(0,0,0,.38); }
+
+.ico.on {
+  color: var(--glow);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 2.5px 0 0 var(--accent);
+}
+
+/* Sola yaslı ince dikey kalem rayı (sürüklenip .placed yapılmadıkça) */
+#tools:not(.placed) {
+  left: 0; top: 0; bottom: 0; transform: none;
+  width: 46px; max-width: 46px; max-height: 100%;
+  flex-direction: column; justify-content: flex-start;
+  padding: 6px 3px; gap: 2px;
+  border-radius: 0; border: 0; border-right: 1px solid var(--border);
+  background: var(--surface); box-shadow: none;
+  overflow-y: auto; overflow-x: hidden;
+}
+#tools:not(.placed) .tgroup { flex-direction: column; gap: 2px; }
+#tools:not(.placed) .sep { width: 20px; height: 1px; margin: 4px 0; }
+#tools:not(.placed) .grip { width: 30px; height: 12px; background-position: center; }
+#tools:not(.placed) .ico { width: 38px; height: 38px; border-radius: 9px; }
+#tools:not(.placed) .ico svg { width: 19px; height: 19px; }
+#tools:not(.placed) .sw { width: 38px; height: 30px; }
+#tools:not(.placed) .sw .dot { width: 15px; height: 15px; }
+#tools:not(.placed) .sz { width: 38px; height: 32px; }
+#tools:not(.placed).collapsed { bottom: auto; border-bottom: 1px solid var(--border); border-bottom-right-radius: 12px; }
+
+/* Diğer araçlar (⋮) menüsü */
+.more-pop {
+  position: fixed; top: calc(50px + var(--safe-t)); right: 10px;
+  width: 220px; padding: 6px; z-index: 30;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.more-list { display: flex; flex-direction: column; gap: 2px; }
+.more-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 10px; border-radius: 8px; font-size: 13.5px;
+  color: var(--text); text-align: left;
+}
+.more-item:hover { background: var(--surface-2); }
+.more-item svg { width: 18px; height: 18px; color: var(--text-2); }
