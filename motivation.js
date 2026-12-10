@@ -55,7 +55,8 @@
       <div class="row">
         <button type="button" class="btn pri grow" data-mv="start">▶ 25 dk odaklan</button>
         ${ON.stats?.open ? '<button type="button" class="btn" data-mv="stats">Ayrıntılar</button>' : ''}
-      </div>`;
+      </div>
+      ${ON.odi?.hidden?.() ? '<button type="button" class="btn ghost mv-odi" data-mv="odi">🤖 Odi’yi geri getir</button>' : ''}`;
   }
 
   function openPop() {
@@ -87,6 +88,7 @@
       const act = e.target.closest('[data-mv]')?.dataset.mv;
       if (act === 'start') { pop.hidden = true; ON.timer?.start?.(25); }
       if (act === 'stats') { pop.hidden = true; ON.stats.open(); }
+      if (act === 'odi') { pop.hidden = true; ON.odi?.show?.(); ON.odi?.open?.(); }
     });
     document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !pill.contains(e.target)) pop.hidden = true; });
     renderPill();
@@ -155,6 +157,7 @@
   }
 
   ON.celebrate = { show: onDone, hide: hideCard };
+  ON.motivation = { today, goal: getGoal, streak, refresh: () => renderPill() };
 
   function init() {
     buildPill();

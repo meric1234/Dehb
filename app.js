@@ -1261,7 +1261,7 @@
       assetURL(o.asset).then(u => { if (u) img.src = u; });
       el.appendChild(img);
     }
-    el.insertAdjacentHTML('beforeend', `<span class="oh rz"></span><span class="oh dl">${icon('close')}</span>`);
+    el.insertAdjacentHTML('beforeend', `<span class="oh rz"></span><span class="oh dl">${icon('close')}</span>` + (o.type === 'image' ? `<span class="oh cr" title="Kırp">${icon('crop')}</span>` : ''));
     return el;
   }
   async function assetURL(id) {
@@ -1313,6 +1313,7 @@
     e.preventDefault(); e.stopPropagation();
     selectObj(el);
     if (e.target.closest('.dl')) { deleteObj(el); return; }
+    if (e.target.closest('.cr')) { cropImage(el); return; }
     const mode = e.target.closest('.rz') ? 'resize' : 'move';
     const sx = e.clientX, sy = e.clientY, s0 = { x: o.x, y: o.y, w: o.w, h: o.h || 0 }, z = app.cam.z;
     el.setPointerCapture(e.pointerId);
@@ -1357,11 +1358,92 @@
       const el = objEl(o); placeObj(el, o); world.appendChild(el);
       selectObj(el);
       markMetaDirty();
-      app.toast('Görsel eklendi — sürükleyerek taşı, köşeden boyutlandır, × ile sil');
+      app.toast('Görsel eklendi — sürükleyerek taşı, köşeden boyutlandır, ✂ ile kırp, × ile sil', 3200);
       return true;
     } catch { app.toast('Görsel okunamadı'); return false; }
   }
   app.addImage = addImage;
+
+  // Görsel kırpma: tam ekran pencerede çerçeveyi ayarla; kırpılan kısım yeni görsel olarak kaydedilir,
+  // orijinal saklanır ("Orijinale dön" ile geri alınabilir).
+  async function cropImage(el) {
+    const o = app.nb?.objects.find(x => x.id === el.dataset.id);
+    if (!o || o.type !== 'image' || document.querySelector('.crop-ov')) return;
+    const a = await Store.get('assets', o.asset);
+    if (!a) { app.toast('Görsel bulunamadı'); return; }
+    const url = URL.createObjectURL(a.blob);
+    const ov = document.createElement('div');
+    ov.className = 'crop-ov'; ov.dataset.ui = ''; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Görseli kırp');
+    ov.innerHTML = `<div class="crop-stage"><img alt="" draggable="false"><div class="crop-r"><i data-h="n"></i><i data-h="s"></i><i data-h="w"></i><i data-h="e"></i><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
+      <div class="crop-bar"><span class="hint small">Köşelerden veya kenarlardan sürükle</span><span class="grow"></span>
+      ${o.orig ? '<button type="button" class="btn ghost" data-c="orig">Orijinale dön</button>' : ''}
+      <button type="button" class="btn" data-c="cancel">İptal</button><button type="button" class="btn pri" data-c="ok">✓ Kırp</button></div>`;
+    document.body.appendChild(ov);
+    const img = ov.querySelector('img'), box = ov.querySelector('.crop-r');
+    img.src = url;
+    await img.decode().catch(() => {});
+    const r = { x: 0, y: 0, w: 1, h: 1 }, MIN = 0.04;
+    const draw = () => Object.assign(box.style, { left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%' });
+    draw();
+    const done = () => { URL.revokeObjectURL(url); ov.remove(); removeEventListener('keydown', onKey, true); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); apply(); } else e.stopPropagation(); };
+    addEventListener('keydown', onKey, true);
+    ov.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      if (!e.target.closest('.crop-r')) return;
+      e.preventDefault();
+      const h = e.target.dataset.h || 'move', W = img.clientWidth, H = img.clientHeight, sx = e.clientX, sy = e.clientY, s0 = { ...r };
+      box.setPointerCapture(e.pointerId);
+      const mv = ev => {
+        const dx = (ev.clientX - sx) / W, dy = (ev.clientY - sy) / H;
+        if (h === 'move') { r.x = Math.min(1 - s0.w, Math.max(0, s0.x + dx)); r.y = Math.min(1 - s0.h, Math.max(0, s0.y + dy)); }
+        else {
+          if (h.includes('w')) { const x = Math.min(s0.x + s0.w - MIN, Math.max(0, s0.x + dx)); r.w = s0.w + (s0.x - x); r.x = x; }
+          if (h.includes('e')) r.w = Math.min(1 - s0.x, Math.max(MIN, s0.w + dx));
+          if (h.includes('n')) { const y = Math.min(s0.y + s0.h - MIN, Math.max(0, s0.y + dy)); r.h = s0.h + (s0.y - y); r.y = y; }
+          if (h.includes('s')) r.h = Math.min(1 - s0.y, Math.max(MIN, s0.h + dy));
+        }
+        draw();
+      };
+      const up = () => { box.removeEventListener('pointermove', mv); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); };
+      box.addEventListener('pointermove', mv); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+    });
+    const swap = (o2) => {
+      const nel = objEl(o2); placeObj(nel, o2);
+      el.replaceWith(nel); selectObj(nel); markMetaDirty();
+    };
+    async function apply() {
+      if (r.x < 0.002 && r.y < 0.002 && r.w > 0.996 && r.h > 0.996) { done(); return; }
+      try {
+        const bmp = await createImageBitmap(a.blob);
+        const sx = Math.round(r.x * bmp.width), sy = Math.round(r.y * bmp.height);
+        const sw = Math.max(1, Math.round(r.w * bmp.width)), sh = Math.max(1, Math.round(r.h * bmp.height));
+        const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh;
+        cv.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, sw, sh);
+        bmp.close && bmp.close();
+        const jpg = /jpe?g/i.test(a.blob.type);
+        const blob = await new Promise(res => cv.toBlob(res, jpg ? 'image/jpeg' : 'image/png', 0.92));
+        if (!blob) throw new Error('blob');
+        const id = ON.uid();
+        await Store.put('assets', { id, notebookId: app.nb.id, blob, type: 'image' });
+        if (!o.orig) { o.orig = o.asset; o.origBox = { x: o.x, y: o.y, w: o.w, h: o.h }; }
+        else if (o.asset !== o.orig) Store.del('assets', o.asset).catch(() => {});
+        o.x += o.w * r.x; o.y += o.h * r.y; o.w *= r.w; o.h *= r.h; o.asset = id;
+        done(); swap(o); app.toast('Kırpıldı');
+      } catch { app.toast('Kırpılamadı'); }
+    }
+    ov.addEventListener('click', e => {
+      const c = e.target.closest('[data-c]')?.dataset.c;
+      if (c === 'cancel') done();
+      else if (c === 'ok') apply();
+      else if (c === 'orig') {
+        if (o.asset !== o.orig) Store.del('assets', o.asset).catch(() => {});
+        o.asset = o.orig; Object.assign(o, o.origBox || {}); delete o.orig; delete o.origBox;
+        done(); swap(o); app.toast('Orijinal görsel geri geldi');
+      }
+    });
+  }
+  app.cropImage = cropImage;
   $('imgIn').onchange = () => {
     const f = $('imgIn').files[0]; $('imgIn').value = '';
     addImage(f);
