@@ -111,6 +111,14 @@
       document.body.appendChild(card);
       card.addEventListener('pointerdown', e => e.stopPropagation());
       card.addEventListener('click', e => {
+        const ob = e.target.closest('[data-odi]');
+        if (ob) {
+          const html = ON.odi?.cardAction?.(ob.dataset.odi);
+          const box = ob.closest('[data-odi-box]');
+          if (html && box) box.outerHTML = html;
+          clearTimeout(hideTimer); hideTimer = setTimeout(hideCard, 25000);
+          return;
+        }
         const act = e.target.closest('[data-cb]')?.dataset.cb;
         if (!act) return;
         hideCard();
@@ -152,6 +160,7 @@
       showCard(`${close}<div class="mv-card-ring">${ring(56, 6, t / g, done)}<span>${Math.min(100, Math.round(100 * t / g))}%</span></div><div class="mv-card-b">
         <div class="mv-card-t">${PRAISE[Math.floor(Math.random() * PRAISE.length)](m)}</div>
         <div class="hint small">${sub}</div>
+        ${ON.odi?.cardExtra?.(detail) || ''}
         <div class="row"><button type="button" class="btn" data-cb="break">☕ 5 dk mola</button><button type="button" class="btn pri" data-cb="again">▶ Bir tur daha (${m} dk)</button></div></div>`);
     }, 50);
   }
