@@ -57,6 +57,7 @@
     if (T.left <= 0) {
       T.running = false; clearInterval(T.iv);
       beep();
+      window.dispatchEvent(new CustomEvent('on-timer-done'));
       if (T.mode === 'work') { toast('Süre doldu — 5 dk mola 🌿', 4000); T.mode = 'break'; T.len = T.left = 5 * 60; }
       else { toast('Mola bitti — hazır olunca devam', 4000); T.mode = 'work'; T.len = T.left = 25 * 60; }
     }
@@ -65,7 +66,7 @@
   }
   function timerToggle() {
     if (T.running) { T.running = false; clearInterval(T.iv); }
-    else { T.running = true; T.end = Date.now() + T.left * 1000; clearInterval(T.iv); T.iv = setInterval(tick, 500); }
+    else { T.running = true; T.end = Date.now() + T.left * 1000; clearInterval(T.iv); T.iv = setInterval(tick, 500); if (T.mode === 'work') window.dispatchEvent(new CustomEvent('on-timer-start')); }
     updateBadge();
   }
   function timerReset() { T.running = false; clearInterval(T.iv); T.mode = 'work'; T.len = T.left = 25 * 60; updateBadge(); }
@@ -339,6 +340,12 @@ Kurallar: DEHB dostu yaz — kısa başlıklar (###), kısa paragraflar, madde i
 
   const open = (tab) => { if (tab) S.tab = tab; R.queue = null; R.shown = false; dlg.classList.add('on'); render(); };
   const close = () => dlg.classList.remove('on');
+  window.addEventListener('on-music-change', () => {
+    if (!dlg.classList.contains('on') || S.tab !== 'today') return;
+    const a = document.activeElement;
+    if (a && dlg.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    render();
+  });
   ON.openHub = open;
   btn.addEventListener('click', e => { e.stopPropagation(); open(); });
   dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) close(); });
@@ -356,9 +363,11 @@ Kurallar: DEHB dostu yaz — kısa başlıklar (###), kısa paragraflar, madde i
          <div class="row"><span class="hub-time" id="hubTimer">${mmss(T.left)}</span><span class="grow"></span><small class="hint">${T.mode === 'work' ? 'Odak' : 'Mola'}</small></div>
          <div class="row wrap"><button class="btn pri" data-act="tg">${T.running ? 'Duraklat' : 'Başlat'}</button><button class="btn" data-act="tr">Sıfırla</button><span class="grow"></span><button class="btn" data-act="finish">✓ Bitti</button><button class="btn ghost" data-act="dropTask">Vazgeç</button></div>`
       : `<div class="row"><input type="text" id="hubTaskIn" placeholder="Şimdi tek bir şey: örn. Calculus 4.5 örnekleri" autocomplete="off"><button class="btn pri" data-act="setTask">Başla</button></div>`;
+    const M = window.ON && window.ON.music, cur = M ? M.current() : null;
+    const sound = M ? `<div class="row wrap" style="margin-top:8px"><small class="hint">Odak sesi</small>${[['off', '🔇'], ['brown', '🧠 Brown'], ['rain', '🌧️ Yağmur'], ['lofi', '🎧 Lo-Fi']].map(([k, l]) => `<button class="btn${(k === 'off' ? !cur : cur === k) ? ' pri' : ''}" data-act="snd" data-k="${k}">${l}</button>`).join('')}<button class="btn ghost" data-act="sndMore">Tüm sesler</button></div>` : '';
     const item = ({ plan, task }) => `<div class="hub-item"><input type="checkbox" data-act="chk" data-p="${plan.id}" data-k="${task.id}" aria-label="Tamamla"><div class="grow">${esc(task.text)}<small>${task.date < t ? 'Geciken · ' : ''}${fmtDay(task.date)}</small></div><button class="btn" data-act="focusTask" data-p="${plan.id}" data-k="${task.id}">Odağa al</button></div>`;
     return `
-    <div class="hub-sec"><h3>Şu an tek görev</h3>${focus}
+    <div class="hub-sec"><h3>Şu an tek görev</h3>${focus}${sound}
       <small class="hint">🔥 ${st} gün seri · bugün ${dn} görev tamamlandı</small></div>
     <div class="hub-sec"><h3>Bugünün planı</h3>
       <div class="hub-list">${now.length ? now.map(item).join('') : '<small class="hint">Bugün için planlı görev yok.</small>'}</div>
@@ -488,6 +497,8 @@ Kurallar: DEHB dostu yaz — kısa başlıklar (###), kısa paragraflar, madde i
     switch (d.act) {
       case 'setTask': { const v = $('hubTaskIn').value.trim(); if (!v) return; S.task = v; save(); render(); break; }
       case 'focusTask': { const p = S.plans.find(x => x.id === d.p); const k = p && p.tasks.find(x => x.id === d.k); if (k) { S.task = k.text; S.taskRef = { p: d.p, k: d.k }; save(); render(); } break; }
+      case 'snd': { const M = window.ON && window.ON.music; if (M) { if (d.k === 'off') M.stop(); else M.start(d.k); } break; }
+      case 'sndMore': { close(); const M = window.ON && window.ON.music; if (M) M.open(); break; }
       case 'tg': timerToggle(); render(); break;
       case 'tr': timerReset(); render(); break;
       case 'finish': {
