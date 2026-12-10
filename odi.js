@@ -93,7 +93,7 @@
   function mood() {
     if (listening) return 'listen';
     if (speaking) return 'talk';
-    if (busy) return 'think';
+    if (busy || ttsLoading) return 'think';
     if (timerInfo().focusing) return 'focus';
     if (Date.now() < happyUntil) return 'happy';
     if (Date.now() - lastAct > IDLE_MS) return 'sleep';
@@ -126,20 +126,58 @@
     });
   }
 
-  /* ---------------- Ses: konuşma (TTS) ---------------- */
+  /* ---------------- Ses: konuşma ----------------
+     Anahtar varsa Gemini'nin doğal sesi (gemini-2.5-flash TTS; tonu talimatla yönlendirilebiliyor), Web Audio ile
+     hafif oda yankısı + "s" yumuşatma, sesin gerçek seviyesine göre ağız hareketi. Anahtar yoksa ya da kota dolarsa
+     cihazın kendi Türkçe sesi. */
+  const VOICES = [
+    { id: 'Leda', d: 'Genç ve sıcak' },
+    { id: 'Puck', d: 'Neşeli ve enerjik' },
+    { id: 'Sulafat', d: 'Sakin ve yumuşak' }
+  ];
+  const TTS_MODELS = [
+    { m: 'gemini-2.5-flash-preview-tts', style: true },
+    { m: 'gemini-3.8-flash-tts', style: false },   // talimatı da sesli okuduğu için tonsuz kullanılır
+    { m: 'gemini-2.5-pro-preview-tts', style: true }
+  ];
+  const STYLE = 'Read aloud in Turkish, in a warm, friendly, smiling and relaxed tone, like a close friend chatting casually. Natural pace, not too slow: ';
+  const voiceName = () => { const v = LS.get('on-odi-vname', 'Leda'); return VOICES.some(x => x.id === v) ? v : 'Leda'; };
   const synth = window.speechSynthesis;
-  let trVoice = null, speaking = false, ttsUnlocked = false;
+  let trVoice = null, speaking = false, ttsUnlocked = false, ttsLoading = false, speechTok = 0, ttsDownUntil = 0;
+  let actx = null, fx = null, curSrc = null, lipRaf = 0;
+  const ttsCache = new Map();
   function pickVoice() {
     if (!synth) return;
     const vs = synth.getVoices().filter(v => /^tr/i.test(v.lang));
     const rank = v => (/natural|online|neural/i.test(v.name) ? 0 : /google/i.test(v.name) ? 1 : /yelda|emel|ahmet|seda|filiz/i.test(v.name) ? 2 : 3) + (v.localService ? 0 : 0.5);
     trVoice = vs.sort((a, b) => rank(a) - rank(b))[0] || null;
   }
-  const canSpeak = () => !!(synth && trVoice);
+  const neural = () => hasKey() && !!(window.AudioContext || window.webkitAudioContext) && Date.now() > ttsDownUntil;
+  const canSpeak = () => neural() || !!(synth && trVoice);
+  function audio() {
+    if (actx) return actx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    actx = new AC();
+    // Zincir: highpass 70 Hz → sıcaklık +0.8 dB @200 Hz → −1.5 dB @3.2 kHz → "s" yumuşatma −4.5 dB @6.4 kHz → hafif kompresör → (kuru + küçük oda yankısı) → çıkış; analyser ağız için
+    const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+    const warm = actx.createBiquadFilter(); warm.type = 'peaking'; warm.frequency.value = 200; warm.Q.value = 1.1; warm.gain.value = 0.8;
+    const pres = actx.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 3200; pres.Q.value = 1.6; pres.gain.value = -1.5;
+    const de = actx.createBiquadFilter(); de.type = 'peaking'; de.frequency.value = 6400; de.Q.value = 0.9; de.gain.value = -4.5;
+    const comp = actx.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 2.2; comp.attack.value = 0.01; comp.release.value = 0.2;
+    const rev = actx.createConvolver(), wet = actx.createGain(), out = actx.createGain(), an = actx.createAnalyser();
+    const len = Math.floor(actx.sampleRate * 0.6), ir = actx.createBuffer(2, len, actx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < 40 ? i / 40 : 1); }
+    rev.buffer = ir; wet.gain.value = 0.17; out.gain.value = 1.05; an.fftSize = 512;
+    hp.connect(warm); warm.connect(pres); pres.connect(de); de.connect(comp); comp.connect(out); comp.connect(rev); rev.connect(wet); wet.connect(out);
+    out.connect(an); an.connect(actx.destination);
+    fx = { input: hp, an };
+    return actx;
+  }
   function unlockTTS() {
-    if (ttsUnlocked || !synth) return;
+    if (ttsUnlocked) return;
     ttsUnlocked = true;
-    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch {}
+    try { if (hasKey()) { const c = audio(); if (c.state === 'suspended') c.resume(); const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); } } catch {}
+    try { if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch {}
   }
   function speechText(t) {
     return String(t)
@@ -149,34 +187,141 @@
         .replace(/\^\{?2\}?/g, ' kare').replace(/\^\{?3\}?/g, ' küp').replace(/\^\{?([^}\s]+)\}?/g, ' üssü $1')
         .replace(/'/g, ' türev ').replace(/\\cdot|\\times/g, ' çarpı ').replace(/\\[a-z]+/gi, ' ').replace(/[{}_]/g, ' '))
       .replace(/<[^>]+>/g, ' ').replace(/[*#_`>|~]/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1')
+      .replace(/^\s*[-•]\s+/gm, '').replace(/\n+/g, '. ').replace(/\.\s*\./g, '.')
       .replace(/\p{Extended_Pictographic}|️|‍/gu, '').replace(/\s+/g, ' ').trim();
   }
+  let afterSpeak = null;   // konuşma bitince çalışacak (sohbet modunda tekrar dinlemek için)
+  function speakDone(tok) {
+    if (tok !== speechTok) return;
+    speaking = false; stopLip(); renderMood();
+    const f = afterSpeak; afterSpeak = null;
+    if (f) setTimeout(f, 250);
+  }
+  // force: ses kapalı olsa bile konuş (öğrenci sesle sorduysa)
   function speak(text, force = false) {
-    if (!canSpeak() || !(force || voiceOn())) return;
-    try { speakNow(text); } catch { speaking = false; renderMood(); }
-  }
-  function utter(t, rate = 1.03, pitch = 1.18) {
-    const u = new SpeechSynthesisUtterance(t);
-    try { u.voice = trVoice; } catch {}
-    u.lang = trVoice.lang || 'tr-TR'; u.rate = rate; u.pitch = pitch;
-    return u;
-  }
-  function speakNow(text) {
+    if (!(force || voiceOn())) { afterSpeak = null; return; }
     const clean = speechText(text);
-    if (!clean) return;
-    synth.cancel();
+    if (!clean || !canSpeak()) { afterSpeak = null; return; }
+    hush(true);
+    const tok = ++speechTok;
+    if (neural()) speakNeural(clean, tok).catch(() => { if (tok === speechTok) { ttsLoading = false; speakDevice(clean, tok); } });
+    else speakDevice(clean, tok);
+  }
+  const ttsAborts = new Set();
+  async function fetchTTS(text) {
+    const v = voiceName(), key = v + '|' + text;
+    if (ttsCache.has(key)) return ttsCache.get(key);
+    let lastErr = null;
+    const ac = new AbortController(); ttsAborts.add(ac);
+    try {
+    for (const { m, style } of TTS_MODELS) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        method: 'POST', signal: ac.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ON.settings.key.trim() },
+        body: JSON.stringify({ contents: [{ parts: [{ text: (style ? STYLE : '') + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v } } } } })
+      });
+      if (!r.ok) { lastErr = new Error('tts ' + r.status); if ([400, 401, 403].includes(r.status)) break; continue; }
+      const j = await r.json();
+      const part = j.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+      if (!part) { lastErr = new Error('tts boş'); continue; }
+      let bytes = Uint8Array.from(atob(part.inlineData.data), c => c.charCodeAt(0));
+      let rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1] || 24000);
+      if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {   // RIFF/WAV başlığı
+        rate = new DataView(bytes.buffer).getUint32(24, true) || rate;
+        bytes = bytes.subarray(44);
+      }
+      const res = { pcm: bytes, rate };
+      ttsCache.set(key, res);
+      if (ttsCache.size > 30) ttsCache.delete(ttsCache.keys().next().value);
+      return res;
+    }
+    throw lastErr || new Error('tts');
+    } finally { ttsAborts.delete(ac); }
+  }
+  // İlk cümleyi ayrı seslendir: Odi hemen konuşmaya başlasın, gerisi arkada hazırlansın
+  function splitForSpeech(t) {
+    if (t.length < 90) return [t];
+    const m = t.slice(0, 160).match(/^.{15,}?[.!?…](\s|$)/);
+    if (!m || t.length - m[0].length < 20) return [t];
+    return [m[0].trim(), t.slice(m[0].length).trim()];
+  }
+  function toBuffer(c, res) {
+    const n = res.pcm.length >> 1, buf = c.createBuffer(1, n, res.rate), d = buf.getChannelData(0);
+    const dv = new DataView(res.pcm.buffer, res.pcm.byteOffset, res.pcm.byteLength);
+    for (let i = 0; i < n; i++) d[i] = dv.getInt16(i * 2, true) / 32768;
+    return buf;
+  }
+  async function speakNeural(clean, tok) {
+    ttsLoading = true; renderMood();
+    const parts = splitForSpeech(clean.slice(0, 900));
+    const jobs = parts.map(t => fetchTTS(t));
+    jobs.forEach(j => j.catch(() => {}));
+    const c = audio();
+    let at = 0, played = 0;
+    for (let i = 0; i < jobs.length; i++) {
+      let res;
+      try { res = await jobs[i]; }
+      catch (e) {
+        if (e.name === 'AbortError' || tok !== speechTok) return;
+        ttsDownUntil = Date.now() + 10 * 60000;   // kota/ağ sorunu: 10 dk cihaz sesiyle devam
+        if (played) { speakDevice(parts.slice(i).join(' '), tok); return; }
+        throw e;
+      }
+      if (tok !== speechTok) return;
+      if (c.state === 'suspended') await c.resume().catch(() => {});
+      ttsLoading = false;
+      const src = c.createBufferSource(); src.buffer = toBuffer(c, res); src.connect(fx.input);
+      at = Math.max(at, c.currentTime + 0.03);
+      src.start(at); at += src.buffer.duration + (i < jobs.length - 1 ? 0.12 : 0);
+      curSrc = src; played++;
+      if (!speaking) { speaking = true; renderMood(); startLip(); }
+      if (i === jobs.length - 1) src.onended = () => { if (curSrc === src) curSrc = null; speakDone(tok); };
+      else src.onended = () => { if (tok === speechTok && curSrc === src) { speaking = false; stopLip(); ttsLoading = true; renderMood(); } };
+    }
+  }
+  function speakDevice(clean, tok) {
+    if (!synth || !trVoice) { speakDone(tok); return; }
     const chunks = clean.match(/[^.!?…]+[.!?…]*\s*/g) || [clean];
-    let buf = [], cur = '';
-    for (const c of chunks) { if ((cur + c).length > 180 && cur) { buf.push(cur); cur = ''; } cur += c; }
+    const buf = []; let cur = '';
+    for (const ch of chunks) { if ((cur + ch).length > 180 && cur) { buf.push(cur); cur = ''; } cur += ch; }
     if (cur.trim()) buf.push(cur);
     buf.forEach((t, i) => {
-      const u = utter(t.trim());
-      if (i === 0) u.onstart = () => { speaking = true; renderMood(); };
-      if (i === buf.length - 1) u.onend = u.onerror = () => { speaking = false; renderMood(); };
-      synth.speak(u);
+      const u = new SpeechSynthesisUtterance(t.trim());
+      try { u.voice = trVoice; } catch {}
+      u.lang = trVoice.lang || 'tr-TR'; u.rate = 1.0; u.pitch = 1.05;
+      if (i === 0) u.onstart = () => { if (tok === speechTok) { speaking = true; renderMood(); } };
+      if (i === buf.length - 1) u.onend = u.onerror = () => speakDone(tok);
+      try { synth.speak(u); } catch { speakDone(tok); }
     });
   }
-  function hush() { if (synth && (speaking || synth.speaking)) synth.cancel(); speaking = false; }
+  function hush(keepAfter = false) {
+    speechTok++;
+    if (!keepAfter) afterSpeak = null;
+    for (const ac of ttsAborts) { try { ac.abort(); } catch {} }
+    ttsAborts.clear();
+    try { curSrc?.stop(); } catch {}
+    curSrc = null; ttsLoading = false;
+    if (synth && synth.speaking) synth.cancel();
+    if (speaking) { speaking = false; stopLip(); renderMood(); }
+  }
+  // Ağız, sesin gerçek seviyesine göre açılıp kapanır
+  function startLip() {
+    if (!fx || lipRaf) return;
+    root.classList.add('lipsync');
+    const data = new Uint8Array(fx.an.fftSize);
+    let sm = 0;
+    const step = () => {
+      lipRaf = requestAnimationFrame(step);
+      fx.an.getByteTimeDomainData(data);
+      let sum = 0; for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
+      const rms = Math.sqrt(sum / data.length);
+      sm += (Math.min(1, rms * 3.6) - sm) * 0.45;
+      const m = bot?.querySelector('.mouth-t');
+      if (m) m.setAttribute('transform', `translate(32 41) scale(1 ${(0.25 + sm * 1.25).toFixed(3)}) translate(-32 -41)`);
+    };
+    step();
+  }
+  function stopLip() { cancelAnimationFrame(lipRaf); lipRaf = 0; root?.classList.remove('lipsync'); }
 
   /* ---------------- Ses: dinleme (STT) ---------------- */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -186,6 +331,7 @@
     if (listening) { rec?.stop(); return; }
     hush(); unlockTTS();
     const input = bubble.querySelector('.odi-in input');
+    if (input) input.placeholder = 'Dinliyorum…';
     rec = new SR(); rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     let finalText = '';
     rec.onresult = e => {
@@ -209,7 +355,7 @@
   /* ---------------- Konuşma balonu ---------------- */
   // acts: [{ id, t, pri, dim }]; opts: { input, mode, auto, speak, wide }
   function say(html, acts = [], opts = {}) {
-    clearTimeout(autoHide); stopBreath();
+    clearTimeout(autoHide); stopBreath(); afterSpeak = null;
     if (opts.mode) mode = opts.mode;
     const vIcon = !canSpeak() ? '' : `<button type="button" class="odi-hb" data-o="voice" aria-pressed="${voiceOn()}" title="${voiceOn() ? 'Sesi kapat' : 'Sesli konuşsun'}">${voiceOn() ? '🔊' : '🔇'}</button>`;
     bubble.innerHTML = `<div class="odi-hd"><span class="odi-nm">Odi</span>${vIcon}<button type="button" class="odi-hb" data-o="close" aria-label="Kapat">×</button></div>
@@ -227,6 +373,9 @@
     say('<div class="odi-md"></div>', acts, opts);
     const el = bubble.querySelector('.odi-md');
     if (ON.mdInto) ON.mdInto(el, text); else el.textContent = text;
+    // Sohbet modu: sesle konuşuyorsak, Odi susunca mikrofon kendiliğinden tekrar açılır
+    const m = mode;
+    afterSpeak = voiceTurn && SR && opts.input ? () => { if (isOpen() && mode === m && !listening && !busy) listen(); } : null;
     speak(text, voiceTurn);
   }
   function close() {
@@ -385,7 +534,7 @@
       }
       const [label, cls] = steps[i % 4];
       bt.textContent = label; orb.className = 'orb ' + cls; i++;
-      if (voiceOn() && canSpeak()) { try { synth.cancel(); synth.speak(utter(label, 0.85, 1.05)); } catch {} }
+      if (voiceOn()) speak(label);
     };
     setTimeout(tick, 600);
     breathTimer = setInterval(tick, 4000);
@@ -423,9 +572,28 @@ ${mem.facts.length ? `Öğrenci hakkında bildiklerin:\n- ${mem.facts.join('\n- 
       `${plan ? `, planı: "${plan.title}" (${plan.steps.filter(s => s.done).length}/${plan.steps.length}${next ? `, sıradaki: ${next.t}` : ''})` : ''}` +
       `${park.length ? `, not kutusunda ${park.length} not var` : ''}.`;
   }
+  // Sohbet hızlı olmalı: önce hızlı "lite" modeller, olmazsa uygulamanın genel Gemini istemcisi
+  const FAST = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
+  let fastOk = null;
+  async function fastAsk(parts) {
+    const order = fastOk ? [fastOk, ...FAST.filter(m => m !== fastOk)] : FAST;
+    for (const m of order) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ON.settings.key.trim() },
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.8, maxOutputTokens: 900 } })
+        });
+        if (!r.ok) { if ([400, 401, 403].includes(r.status)) break; continue; }
+        const j = await r.json();
+        const text = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+        if (text) { fastOk = m; return text; }
+      } catch {}
+    }
+    return (await ON.gemini(ON.settings, parts)).text;
+  }
   async function ask(parts) {
     busy = true; renderMood();
-    try { return (await ON.gemini(ON.settings, parts)).text; }
+    try { return await fastAsk(parts); }
     finally { busy = false; renderMood(); }
   }
   function thinking(msg = 'Düşünüyorum…') { say(`<span class="odi-dots">${esc(msg)}</span>`); }
@@ -494,7 +662,7 @@ ${mem.facts.length ? `Öğrenci hakkında bildiklerin:\n- ${mem.facts.join('\n- 
     thinking();
     const hist = chatLog.slice(-10).map(m => `${m.w === 'u' ? 'Öğrenci' : 'Odi'}: ${m.t}`).join('\n');
     const prompt = `${persona()}\n${ctxLine()}
-Kurallar: En fazla 70 kelime. Ders sorusuysa açık ve adım adım anlat. Motivasyonu düşükse anlayışla karşıla, küçük ve somut bir sonraki adım öner (ör. 10 dk'lık bir tur). Uygulamada odak sayacı, odak müziği, görev parçalama planı, not kutusu ve nefes egzersizi var; uygunsa öner.
+${voiceTurn ? 'ÖNEMLİ: Öğrenci seninle SESLİ konuşuyor, cevabın sesli okunacak. Karşısında oturan bir arkadaş gibi günlük konuşma diliyle, doğal ve akıcı 2-3 kısa cümle kur. Madde işareti, başlık, LaTeX, emoji kullanma. Gerekirse sonunda kısa bir soru sor ki sohbet devam etsin.\n' : ''}Kurallar: En fazla 70 kelime. Samimi ol, robot gibi resmi konuşma. Ders sorusuysa açık ve adım adım anlat. Motivasyonu düşükse anlayışla karşıla, küçük ve somut bir sonraki adım öner (ör. 10 dk'lık bir tur). Uygulamada odak sayacı, odak müziği, görev parçalama planı, not kutusu ve nefes egzersizi var; uygunsa öner.
 Öğrenci kendisi hakkında kalıcı ve işe yarar bir bilgi verdiyse (adı, okulu/bölümü, çalıştığı ders, sınav tarihi, zorlandığı şey, sevdiği çalışma şekli) cevabın en sonuna ayrı satırda [HATIRLA: kısa bilgi] ekle. Yoksa ekleme. Bilinenleri tekrar ekleme.
 
 Konuşma:
@@ -510,8 +678,10 @@ Odi:`;
 
   function showMore() {
     const v = canSpeak() ? [{ id: 'voice2', t: voiceOn() ? '🔊 Ses: açık' : '🔇 Ses: kapalı' }] : [];
-    say(`<b>Odi ayarları</b><br><span class="hint small">${canSpeak() ? `Ses: ${esc(trVoice.name)}` : 'Bu cihazda Türkçe konuşma sesi bulunamadı.'}${SR ? '' : '<br>Bu tarayıcı sesle dinlemeyi desteklemiyor; yazarak konuşabilirsin.'}</span>`,
-      [...v, { id: 'memory', t: '🧠 Hakkımda bildiklerin' }, { id: 'rename', t: '✏️ Adımı değiştir' }, { id: 'hide', t: '🙈 Odi’yi gizle' }, { id: 'menu', t: 'Geri', dim: true }]);
+    const vn = VOICES.find(x => x.id === voiceName());
+    const info = hasKey() ? `Ses: Gemini · ${vn.id} (${vn.d.toLocaleLowerCase('tr')})` : canSpeak() ? `Ses: cihaz sesi (${esc(trVoice.name)}). Gemini anahtarı eklersen çok daha doğal bir sesle konuşurum.` : 'Bu cihazda Türkçe konuşma sesi bulunamadı.';
+    say(`<b>Odi ayarları</b><br><span class="hint small">${info}${SR ? '' : '<br>Bu tarayıcı sesle dinlemeyi desteklemiyor; yazarak konuşabilirsin.'}</span>`,
+      [...v, ...(hasKey() ? [{ id: 'voices', t: '🎙 Sesimi seç' }] : []), { id: 'memory', t: '🧠 Hakkımda bildiklerin' }, { id: 'rename', t: '✏️ Adımı değiştir' }, { id: 'hide', t: '🙈 Odi’yi gizle' }, { id: 'menu', t: 'Geri', dim: true }]);
   }
   function showMemory() {
     const items = [...(mem.name ? [`Adın: ${mem.name}`] : []), ...mem.facts];
@@ -538,6 +708,16 @@ Odi:`;
         break;
       }
       case 'mic': listen(); break;
+      case 'voices':
+        say(`<b>🎙 Sesimi seç</b><br><span class="hint small">Dokununca o sesle konuşurum.</span><div class="odi-voices">${VOICES.map(v => `<button type="button" class="ov${v.id === voiceName() ? ' on' : ''}" data-o="vsel:${v.id}"><b>${v.id}</b><span>${v.d}</span></button>`).join('')}</div>`,
+          [{ id: 'more', t: 'Tamam', pri: true }], { wide: true });
+        break;
+      case 'vsel':
+        LS.set('on-odi-vname', arg);
+        bubble.querySelectorAll('.ov').forEach(b => b.classList.toggle('on', b.dataset.o === 'vsel:' + arg));
+        unlockTTS(); ttsDownUntil = 0;
+        speak(pick([`Merhaba${mem.name ? ' ' + mem.name : ''}! Ben Odi. Sesim böyle, nasıl buldun?`, `Selam${mem.name ? ' ' + mem.name : ''}! Bu sesle konuşmamı ister misin?`]), true);
+        break;
       case 'focus': focusFlow(); break;
       case 'go': startFocus(+arg || 25, bubble.querySelector('.odi-in input')?.value); break;
       case 'usestep': { const i = plan?.steps.findIndex(s => !s.done); const inp = bubble.querySelector('.odi-in input'); if (inp && i >= 0) { inp.value = plan.steps[i].t; inp.focus(); } break; }

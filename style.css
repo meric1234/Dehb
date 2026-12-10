@@ -623,3 +623,9 @@ body:has(#app.zen) .odi { display: none; }
 .mv-park { display: block; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .odi-bot .mouth-t, .odi.listening .odi-mic { animation: none !important; } .odi-bot .look { transition: none; } }
 .odi-learn { margin-top: 6px; }
+.odi-voices { display: grid; gap: 6px; margin-top: 10px; }
+.odi-voices .ov { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.odi-voices .ov span { color: var(--text-2); font-size: 13px; }
+.odi-voices .ov.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.odi-voices .ov.on b::after { content: ' ✓'; color: var(--accent); }
+.odi.lipsync .odi-bot .mouth-t { animation: none; }
