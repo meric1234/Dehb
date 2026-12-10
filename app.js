@@ -1785,14 +1785,15 @@
     const sc = Math.min((mw - 8) / wbW, (mh - 8) / wbH);
     const ox = (mw - wbW * sc) / 2 - wb.minX * sc, oy = (mh - wbH * sc) / 2 - wb.minY * sc;
     miniMap = { sc, ox, oy };
-    const dark = surfaceDark();
+    const dark = surfaceDark(), css = getComputedStyle(document.documentElement);
+    const accent = css.getPropertyValue('--accent').trim() || '#6B7BE0', glow = css.getPropertyValue('--glow').trim() || '#9DB0EC';
     if (!isInfinite()) {
-      miniX.fillStyle = dark ? '#2A2535' : '#E9E6F2';
+      miniX.fillStyle = dark ? 'rgba(148,163,184,.13)' : 'rgba(15,23,42,.08)';
       for (const L of app.layout) miniX.fillRect(ox + L.x * sc, oy + L.y * sc, Math.max(1, L.w * sc), Math.max(1, L.h * sc));
     }
-    miniX.fillStyle = 'rgba(155,123,255,.8)';
+    miniX.fillStyle = accent;
     app.pages.forEach(list => { for (const s of list) if (s.pts) { const b = s.bbox; miniX.fillRect(ox + b.minX * sc, oy + b.minY * sc, Math.max(1, (b.maxX - b.minX) * sc), Math.max(1, (b.maxY - b.minY) * sc)); } });
-    miniX.strokeStyle = '#F2EFFB'; miniX.lineWidth = 1.2;
+    miniX.strokeStyle = dark ? glow : accent; miniX.lineWidth = 1.4;
     miniX.strokeRect(ox + v.minX * sc, oy + v.minY * sc, (v.maxX - v.minX) * sc, (v.maxY - v.minY) * sc);
   }
   const miniNav = e => {

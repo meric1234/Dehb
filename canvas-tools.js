@@ -675,7 +675,7 @@
   ON.PAPER_THEMES = {
     white: { bg: '#FFFFFF', line: 'rgba(60,72,140,0.20)', strong: 'rgba(60,72,140,0.34)', margin: 'rgba(214,76,76,0.35)', dark: false },
     cream: { bg: '#F7F1E3', line: 'rgba(120,92,40,0.22)', strong: 'rgba(120,92,40,0.36)', margin: 'rgba(196,80,60,0.32)', dark: false },
-    dark: { bg: '#121722', line: 'rgba(148,163,184,0.12)', strong: 'rgba(148,163,184,0.22)', margin: 'rgba(99,102,241,0.34)', dark: true }
+    dark: { bg: '#121722', line: 'rgba(148,163,184,0.075)', strong: 'rgba(148,163,184,0.15)', margin: 'rgba(99,102,241,0.34)', dark: true }
   };
   ON.TEMPLATES = [
     ['plain', 'Düz'], ['lined-n', 'Çizgili (dar)'], ['lined-m', 'Çizgili (orta)'], ['lined-w', 'Çizgili (geniş)'],

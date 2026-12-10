@@ -53,8 +53,8 @@
       if (chimedFor !== timer.end) {
         chimedFor = timer.end;
         if (ON.chime) ON.chime();
-        emit('on-timer-done', { total: timer.total, notebookId: ON.app?.nb?.id || null });
-        ON.app?.toast?.('Odak süresi tamamlandı — kısa bir mola ver', 3200);
+        emit('on-timer-done', { total: timer.total, break: !!timer.brk, notebookId: ON.app?.nb?.id || null });
+        if (!ON.celebrate) ON.app?.toast?.('Odak süresi tamamlandı — kısa bir mola ver', 3200);
       }
       return;
     }
@@ -65,15 +65,16 @@
     if (liveEl) liveEl.textContent = txt;
   }
 
-  function startTimer(min) {
+  // opts.break: mola sayacı (istatistiklere çalışma süresi olarak yazılmaz)
+  function startTimer(min, opts = {}) {
     min = clamp(Math.round(min) || 25, 1, 180);
-    timer = { kind: 'cd', end: Date.now() + min * 60000, total: min, paused: false };
+    timer = { kind: 'cd', end: Date.now() + min * 60000, total: min, paused: false, brk: !!opts.break };
     chimedFor = 0;
     LS.set('on-timer', timer);
     renderTimer();
     buildTimerPop();
-    emit('on-timer-start', { min, notebookId: ON.app?.nb?.id || null });
-    ON.app?.toast?.(`${min} dakikalık odak sayacı başladı`);
+    emit('on-timer-start', { min, break: !!opts.break, notebookId: ON.app?.nb?.id || null });
+    ON.app?.toast?.(opts.break ? `${min} dakikalık mola başladı` : `${min} dakikalık odak sayacı başladı`);
   }
 
   function togglePauseTimer() {

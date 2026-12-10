@@ -350,6 +350,7 @@
     injectButton();
     if (ON.bus) {
       ON.bus.on('on-timer-done', detail => {
+        if (detail?.break) return; // mola çalışma süresi değildir
         const mins = detail?.total || 25;
         addSession({ minutes: mins });
       });

@@ -459,7 +459,7 @@
   $('mp3AutoStart').addEventListener('change', e => { pref.autoStart = e.target.checked; savePref(); });
   $('mp3AutoStop').addEventListener('change', e => { pref.autoStop = e.target.checked; savePref(); });
   $('mp3Last').addEventListener('click', () => { if (pref.last) playPreset(pref.last); });
-  window.addEventListener('on-timer-start', () => { if (pref.autoStart && pref.last && !voice) playPreset(pref.last); });
+  window.addEventListener('on-timer-start', e => { if (e.detail?.break) return; if (pref.autoStart && pref.last && !voice) playPreset(pref.last); });
   window.addEventListener('on-timer-done', () => { if (pref.autoStop !== false && voice) stopPlayback(); });
 
   /* ---------- Diğer dosyalar için küçük API ---------- */
