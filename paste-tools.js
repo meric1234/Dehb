@@ -127,6 +127,12 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const spawnPastedImageOnCanvas = (blobOrDataUrl, clientX = null, clientY = null) => {
+    // Uygulamanın kendi görsel sistemi: kaydedilir, taşınır/boyutlanır, Delete ile silinir, PDF'e çıkar.
+    if (appNs.app?.addImage && appNs.app.nb) {
+      const toBlob = typeof blobOrDataUrl === 'string' ? fetch(blobOrDataUrl).then(r => r.blob()) : Promise.resolve(blobOrDataUrl);
+      toBlob.then(b => appNs.app.addImage(b, clientX, clientY)).catch(() => appNs.app?.toast?.('Görsel okunamadı'));
+      return;
+    }
     const wt = document.getElementById('worldTop');
     if (!wt) return;
     const renderImg = src => {
@@ -438,6 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (stageEl.classList.contains('on-pdf-textsel')) return;
     if (e.target.closest('[data-ui], .pt-tape, .pt-widget, .pt-sol-card')) return;
     if (e.pointerType === 'pen' && !(e.buttons & 2) && !(e.buttons & 32)) return;
+    lpX = e.clientX;
     lpY = e.clientY;
     clearTimeout(longPressTimer);
     const tgt = e.target;

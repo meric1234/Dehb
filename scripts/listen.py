@@ -53,10 +53,11 @@ def main() -> None:
             try:
                 result = client.models.generate_content(model=model, contents=[PROMPT, uploaded]).text
                 break
-            except errors.ClientError as err:
-                if err.code != 404:
+            except errors.APIError as err:
+                # 404: model hesapta kapalı; 429/5xx: model yoğun. İkisinde de sıradaki modele geç.
+                if err.code not in (404, 429, 500, 503):
                     raise
-                print(f"({model} kullanılamıyor, sıradaki model deneniyor)", file=sys.stderr)
+                print(f"({model} kullanılamıyor [{err.code}], sıradaki model deneniyor)", file=sys.stderr)
         if result is None:
             sys.exit("Hiçbir model kullanılamadı: " + ", ".join(MODELS))
     finally:

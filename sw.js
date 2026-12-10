@@ -1,4 +1,4 @@
-const CACHE_NAME = 'odak-not-v15';
+const CACHE_NAME = 'odak-not-v16';
 const APP_SHELL = [
   './',
   './index.html',

@@ -675,6 +675,14 @@
     stageRect = stage.getBoundingClientRect();
     const pt = app.screenToWorld(e.clientX, e.clientY);
 
+    const hitObj = e.target.closest && e.target.closest('.obj');
+    if (hitObj && hitObj.classList.contains('img') && tools.tool !== 'textsel' &&
+        (hitObj.classList.contains('sel') || tools.tool === 'lasso' || tools.tool === 'text' ||
+         e.pointerType === 'mouse' || (e.pointerType === 'touch' && !gesture.active && !penBusy()))) {
+      objectPointerDown(e, hitObj); return;
+    }
+    if (!hitObj && selectedObj) { selectedObj.classList.remove('sel'); selectedObj = null; }
+
     if (gizmo) {
       const hit = gizmo.hitTest(pt.x, pt.y, app.cam.z);
       if (hit) {
@@ -1302,13 +1310,8 @@
     if (!o) return;
     if (tools.tool === 'text' && o.type === 'text') { if (!el.isContentEditable) { e.preventDefault(); editText(el, o); } return; }
     e.preventDefault(); e.stopPropagation();
-    if (selectedObj && selectedObj !== el) selectedObj.classList.remove('sel');
-    selectedObj = el; el.classList.add('sel');
-    if (e.target.closest('.dl')) {
-      const idx = app.nb.objects.indexOf(o);
-      if (idx >= 0) app.nb.objects.splice(idx, 1);
-      el.remove(); selectedObj = null; markMetaDirty(); return;
-    }
+    selectObj(el);
+    if (e.target.closest('.dl')) { deleteObj(el); return; }
     const mode = e.target.closest('.rz') ? 'resize' : 'move';
     const sx = e.clientX, sy = e.clientY, s0 = { x: o.x, y: o.y, w: o.w, h: o.h || 0 }, z = app.cam.z;
     el.setPointerCapture(e.pointerId);
@@ -1324,14 +1327,26 @@
     const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); markMetaDirty(); };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
-  $('imgIn').onchange = async () => {
-    const f = $('imgIn').files[0]; $('imgIn').value = '';
-    if (!f || !app.nb) return;
+  function selectObj(el) {
+    if (selectedObj && selectedObj !== el) selectedObj.classList.remove('sel');
+    selectedObj = el; if (el) el.classList.add('sel');
+  }
+  function deleteObj(el) {
+    const idx = app.nb.objects.findIndex(x => x.id === el.dataset.id);
+    if (idx >= 0) app.nb.objects.splice(idx, 1);
+    el.remove(); if (selectedObj === el) selectedObj = null; markMetaDirty();
+  }
+  // Görseli deftere ekler (dosya seçici, yapıştırma, sürükle-bırak). clientX/Y verilirse oraya, yoksa ekranın ortasına.
+  async function addImage(blob, clientX = null, clientY = null) {
+    if (!blob || !app.nb) return false;
     try {
-      const bmp = await createImageBitmap(f);
+      const bmp = await createImageBitmap(blob);
       const id = ON.uid();
-      await Store.put('assets', { id, notebookId: app.nb.id, blob: f, type: 'image' });
-      const v = viewRect(), cx = (v.minX + v.maxX) / 2, cy = (v.minY + v.maxY) / 2;
+      await Store.put('assets', { id, notebookId: app.nb.id, blob, type: 'image' });
+      stageRect = stage.getBoundingClientRect();
+      const v = viewRect();
+      const at = clientX != null && clientY != null ? app.screenToWorld(clientX, clientY) : null;
+      const cx = at ? at.x : (v.minX + v.maxX) / 2, cy = at ? at.y : (v.minY + v.maxY) / 2;
       const page = pageAt(cx, cy), L = app.pageOrigin(page);
       const w = Math.min(420, bmp.width || 240, Math.max(80, (v.maxX - v.minX) * 0.6));
       const h = bmp.width > 0 ? w * bmp.height / bmp.width : w;
@@ -1339,10 +1354,16 @@
       const o = { id: ON.uid(), type: 'image', page, asset: id, x: cx - L.x - w / 2, y: cy - L.y - h / 2, w, h };
       app.nb.objects.push(o);
       const el = objEl(o); placeObj(el, o); world.appendChild(el);
+      selectObj(el);
       markMetaDirty();
-      setTool('lasso');
-      app.toast('Görsel eklendi — kement aracıyla taşı veya boyutlandır');
-    } catch { app.toast('Görsel okunamadı'); }
+      app.toast('Görsel eklendi — sürükleyerek taşı, köşeden boyutlandır, × ile sil');
+      return true;
+    } catch { app.toast('Görsel okunamadı'); return false; }
+  }
+  app.addImage = addImage;
+  $('imgIn').onchange = () => {
+    const f = $('imgIn').files[0]; $('imgIn').value = '';
+    addImage(f);
   };
 
   /* ================= Araç çubuğu ================= */
@@ -2210,6 +2231,7 @@
       app.closePanelsExcept(null); return;
     }
     if ((k === 'delete' || k === 'backspace') && gizmo) { deleteSelection(); return; }
+    if ((k === 'delete' || k === 'backspace') && selectedObj && !selectedObj.isContentEditable) { e.preventDefault(); deleteObj(selectedObj); return; }
     const map = { p: 'pen', h: 'highlighter', e: 'eraser', l: 'lasso', s: 'textsel', t: 'text' };
     if (map[k]) { setTool(map[k]); return; }
     if (k === 'z') { setZen(!$('app').classList.contains('zen')); return; }

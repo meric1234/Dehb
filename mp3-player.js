@@ -1,6 +1,6 @@
 /* Odak Not — mp3-player.js
    Müzik düğmesi (#mp3Btn) + açılır pencere (#mp3Pop): yerel MP3, hazır ortam sesleri ve
-   Web Audio ile üretilen sesler (brown/pembe gürültü, yağmur, okyanus, ambient, binaural).
+   Web Audio ile üretilen sesler (brown/pembe gürültü, ambient, binaural).
 
    Ses kalitesi için:
    - Tüm sesler tek bir AudioContext'ten, ses seviyesi + yumuşak sınırlayıcı (limiter) üzerinden çıkar;
@@ -20,14 +20,21 @@
     symphony: 'audio/symphony.mp3',
     lofi: 'audio/lofi.mp3',
     forest: 'audio/forest.mp3',
-    city: 'audio/city.mp3'
+    city: 'audio/city.mp3',
+    rain: 'audio/rain.mp3',
+    ocean: 'audio/ocean.mp3',
+    cafe: 'audio/cafe.mp3',
+    wind: 'audio/wind.mp3',
+    night: 'audio/night.mp3',
+    thunder: 'audio/thunder.mp3'
   };
   // Parçaların sonundaki kendi sönme kısmı (sn): döngü bu kısımdan önce başa sarar, ses düşmez.
-  const TAIL = { lofi: 5, symphony: 5, piano: 3, forest: 2, fire: 0.5, city: 1 };
+  const TAIL = { lofi: 5, symphony: 5, piano: 3, forest: 1, fire: 0.5, city: 1, rain: 2, ocean: 2, cafe: 0.5, wind: 0.5, night: 0.5, thunder: 1 };
   const NAMES = {
     brown: 'Brown Noise', pink: 'Pembe Gürültü', gamma40: '40Hz Binaural', theta: '6Hz Theta',
     ambient: 'Sakin Ambient', rain: 'Yağmur', ocean: 'Okyanus', fire: 'Şömine', piano: 'Piyano',
-    symphony: 'Senfoni', lofi: 'Lo-Fi', forest: 'Orman', city: 'Şehir'
+    symphony: 'Senfoni', lofi: 'Lo-Fi', forest: 'Orman', city: 'Şehir',
+    cafe: 'Kafe', wind: 'Rüzgar', night: 'Gece', thunder: 'Gök Gürültüsü'
   };
 
   const FADE_IN = 2.2;    // sn: ses yavaşça açılır
@@ -135,18 +142,10 @@
       if (i >= 0) x[i] = last - dc;
     }
   }
-  function genDrops(x, sr) { // yağmur damlaları: kısa, sönümlenen tıpırtılar
-    const count = Math.floor((x.length / sr) * 38);
-    for (let k = 0; k < count; k++) {
-      const at = Math.floor(Math.random() * x.length), amp = 0.15 + 0.85 * Math.pow(Math.random(), 2.5);
-      const d = sr * (0.002 + 0.006 * Math.random());
-      for (let j = 0; j < d * 5 && at + j < x.length; j++) x[at + j] += amp * (Math.random() * 2 - 1) * Math.exp(-j / d);
-    }
-  }
   function getBuf(type) {
     if (bufCache[type]) return bufCache[type];
-    const gens = { white: genWhite, pink: genPink, brown: genBrown, drops: genDrops };
-    return (bufCache[type] = seamless(type === 'drops' ? 9 : 12, gens[type], 0.12));
+    const gens = { white: genWhite, pink: genPink, brown: genBrown };
+    return (bufCache[type] = seamless(12, gens[type], 0.12));
   }
   function noise(type, rate = 1) {
     const s = ctx.createBufferSource(); s.buffer = getBuf(type); s.loop = true; s.playbackRate.value = rate;
@@ -174,26 +173,6 @@
       const s = noise('pink');
       chain(s, filt('highpass', 40), filt('lowpass', 4200, 0.5), gainNode(0.7), out);
       return [s];
-    },
-    rain(out) {
-      const bed = noise('pink'), drops = noise('drops'), rumble = noise('brown', 0.9);
-      const bedG = gainNode(0.55);
-      chain(bed, filt('highpass', 280), filt('lowpass', 3600, 0.4), bedG, out);
-      chain(drops, filt('bandpass', 2400, 0.7), filt('lowpass', 6000), gainNode(0.28), out);
-      chain(rumble, filt('lowpass', 220), gainNode(0.5), out);
-      const l = lfo(0.11, 0.1, bedG.gain); // yağmur yoğunluğunda hafif dalgalanma
-      return [bed, drops, rumble, l];
-    },
-    ocean(out) {
-      const body = noise('brown'), foam = noise('pink', 0.97);
-      const lp = filt('lowpass', 520, 0.6), bodyG = gainNode(0.55);
-      chain(body, filt('highpass', 35), lp, bodyG, out);
-      const foamG = gainNode(0.09);
-      chain(foam, filt('highpass', 900), filt('lowpass', 5200, 0.4), foamG, out);
-      // ~12 sn'lik dalgalar: iki yavaş LFO düzensiz, doğal bir ritim verir
-      const l1 = lfo(0.083, 340, lp.frequency), l2 = lfo(0.037, 160, lp.frequency);
-      const l3 = lfo(0.083, 0.33, bodyG.gain), l4 = lfo(0.083, 0.075, foamG.gain), l5 = lfo(0.037, 0.11, bodyG.gain);
-      return [body, foam, l1, l2, l3, l4, l5];
     },
     ambient(out) {
       // Yavaşça değişen yumuşak akorlar (Am9 → Fmaj7 → C → G6) + geniş yankı
@@ -297,10 +276,35 @@
         setTimeout(() => { if (!disposed) { e.a.pause(); xfading = false; } }, LOOP_XF * 1000 + 100);
       }
     }, 200);
+    let retries = 0;
     els.forEach((e, i) => {
-      e.a.addEventListener('ended', () => { if (i === cur && !xfading && voice === v) stopPlayback(); });
+      e.a.addEventListener('playing', () => { if (i === cur) retries = 0; });
+      // Arka plan sekmesinde zamanlayıcı geç kalıp çapraz geçiş kaçarsa: susma, hemen sıradakine/başa geç.
+      e.a.addEventListener('ended', () => {
+        if (i !== cur || xfading || voice !== v || disposed) return;
+        const next = pending || getNext();
+        pending = null;
+        if (!next) { stopPlayback(); return; }
+        e.item = next;
+        if (e.a.src !== new URL(next.url, location.href).href) e.a.src = next.url;
+        e.a.currentTime = 0;
+        e.a.play().catch(() => {});
+        if (next !== first) onSwap(next);
+      });
+      // Ağ kesilirse durma: kaldığı yerden birkaç kez yeniden dene.
       e.a.addEventListener('error', () => {
-        if (voice !== v || i !== cur) return;
+        if (voice !== v || i !== cur || disposed) return;
+        if (retries < 4) {
+          const at = e.a.currentTime || 0, src = e.item?.url;
+          retries++;
+          setTimeout(() => {
+            if (voice !== v || disposed || !src) return;
+            e.a.src = src;
+            e.a.addEventListener('loadedmetadata', () => { try { e.a.currentTime = at; } catch {} }, { once: true });
+            if (!v.paused) e.a.play().catch(() => {});
+          }, 1500 * retries);
+          return;
+        }
         toast('Ses dosyası bulunamadı veya açılamadı'); stopPlayback();
       });
     });
