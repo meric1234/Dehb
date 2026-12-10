@@ -112,6 +112,7 @@
     if (keep !== 'pop') hidePop();
     if (keep !== 'timer' && $('timerPop')) $('timerPop').hidden = true;
     if (keep !== 'mp3' && $('mp3Pop')) $('mp3Pop').hidden = true;
+    if (keep !== 'more' && $('moreMenuPop')) { $('moreMenuPop').hidden = true; $('moreMenuBtn')?.setAttribute('aria-expanded', 'false'); }
     if (keep === 'ai' && matchMedia('(max-width:820px)').matches) $('app').classList.add('side-closed');
   };
 
@@ -1451,9 +1452,15 @@
     }
     pop.hidden = false;
     const r = anchorBtn.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
-    pop.style.left = clamp(r.left - stageRect.left + r.width / 2 - pw / 2, 8, W - pw - 8) + 'px';
-    const above = r.top - stageRect.top - ph - 10;
-    pop.style.top = (above > 8 ? above : r.bottom - stageRect.top + 10) + 'px';
+    const isVerticalRail = !$('tools').classList.contains('placed');
+    if (isVerticalRail) {
+      pop.style.left = clamp(r.right - stageRect.left + 8, 8, W - pw - 8) + 'px';
+      pop.style.top = clamp(r.top - stageRect.top, 8, H - ph - 8) + 'px';
+    } else {
+      pop.style.left = clamp(r.left - stageRect.left + r.width / 2 - pw / 2, 8, W - pw - 8) + 'px';
+      const above = r.top - stageRect.top - ph - 10;
+      pop.style.top = (above > 8 ? above : r.bottom - stageRect.top + 10) + 'px';
+    }
     pop.onclick = e => {
       const pb = e.target.closest('[data-pen]'), eb = e.target.closest('[data-er]'), ib = e.target.closest('[data-ins]');
       if (pb) { tools.pen = pb.dataset.pen; saveTools(); refreshPalette(); hidePop(); }
@@ -1798,6 +1805,30 @@
     if (on) { app.closePanelsExcept(null); hidePop(); }
     setTimeout(resizeCanvases, 230);
   }
+
+  /* ================= Diğer araçlar (⋮) menüsü ================= */
+  $('moreMenuBtn')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const pop = $('moreMenuPop');
+    if (!pop) return;
+    const opening = pop.hidden;
+    app.closePanelsExcept('more');
+    pop.hidden = !opening;
+    $('moreMenuBtn').setAttribute('aria-expanded', String(!pop.hidden));
+  });
+  $('moreMenuPop')?.addEventListener('click', e => {
+    if (e.target.closest('.more-item')) {
+      $('moreMenuPop').hidden = true;
+      $('moreMenuBtn')?.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('pointerdown', e => {
+    const pop = $('moreMenuPop');
+    if (pop && !pop.hidden && !e.target.closest('#moreMenuPop, #moreMenuBtn')) {
+      pop.hidden = true;
+      $('moreMenuBtn')?.setAttribute('aria-expanded', 'false');
+    }
+  });
   $('zenBtn').onclick = () => setZen(true);
   $('zenExit').onclick = () => setZen(false);
   document.addEventListener('pointermove', e => {

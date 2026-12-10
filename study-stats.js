@@ -323,6 +323,17 @@
   function injectButton() {
     if (typeof document === 'undefined') return;
     if (document.getElementById('statsBtn')) return;
+    const menuList = document.getElementById('moreMenuList');
+    if (menuList) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'more-item';
+      btn.id = 'statsBtn';
+      btn.innerHTML = `${ON.icon ? ON.icon('target') : ''}<span>Çalışma istatistikleri</span>`;
+      btn.onclick = openModal;
+      menuList.prepend(btn);
+      return;
+    }
     const anchor = document.getElementById('studyBtn') || document.getElementById('timerBtn');
     if (!anchor) return;
     const btn = document.createElement('button');
