@@ -1,6 +1,13 @@
 /* Odak Not — mp3-player.js
-   Müzik düğmesi (#mp3Btn) + açılır pencere (#mp3Pop): yerel MP3, hazır ortam sesleri,
-   Web Audio ile üretilen sesler (yağmur, brown noise, 40Hz binaural, 6Hz theta). */
+   Müzik düğmesi (#mp3Btn) + açılır pencere (#mp3Pop): yerel MP3, hazır ortam sesleri ve
+   Web Audio ile üretilen sesler (brown/pembe gürültü, yağmur, okyanus, ambient, binaural).
+
+   Ses kalitesi için:
+   - Tüm sesler tek bir AudioContext'ten, ses seviyesi + yumuşak sınırlayıcı (limiter) üzerinden çıkar;
+     böylece hiçbir ses kırpılıp cızırdamaz.
+   - Sesler yavaşça açılır/kapanır, ses değiştirirken eski ve yeni ses çapraz geçişle (crossfade) karışır.
+   - Üretilen gürültüler uzun, stereo ve başa dönüşü görünmez (dikişsiz) tamponlardan çalınır: "tık" yok.
+   - Dosyalar iki oynatıcı arasında çapraz geçişle döngüye girer: döngü noktasında boşluk/tık yok. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -8,142 +15,379 @@
   if (!btn || !pop) return;
 
   const FILES = {
-    fire: 'audio/fire-crackling-with-wind-gusts-gregor-quendel-1-01-03 (1).mp3',
-    piano: 'audio/pianocafe_kumi-emotional-pianosecret-love-252596 (compressed by happyscribe.com).mp3',
-    symphony: 'audio/miromaxmusic-classical-symphony-no-copyright-637830 (compressed by happyscribe.com).mp3',
-    lofi: 'audio/danyvin-lofi-chill-638526 (compressed by happyscribe.com).mp3',
-    forest: 'audio/forest-ambience-light-birdsong-distant-rooster-vincentmets-1-03-38 (compressed by happyscribe.com).mp3',
-    city: 'audio/mixkit-urban-city-ambience-at-night-2678 (compressed by happyscribe.com) (1).wav'
+    fire: 'audio/fire.mp3',
+    piano: 'audio/piano.mp3',
+    symphony: 'audio/symphony.mp3',
+    lofi: 'audio/lofi.mp3',
+    forest: 'audio/forest.mp3',
+    city: 'audio/city.mp3'
   };
-  const NAMES = { fire: 'Şömine', rain: 'Yağmur', piano: 'Piyano', symphony: 'Senfoni', lofi: 'Lo-Fi', forest: 'Orman', city: 'Şehir', gamma40: '40Hz Binaural', theta: '6Hz Theta', brown: 'Brown Noise' };
+  // Parçaların sonundaki kendi sönme kısmı (sn): döngü bu kısımdan önce başa sarar, ses düşmez.
+  const TAIL = { lofi: 5, symphony: 5, piano: 3, forest: 2, fire: 0.5, city: 1 };
+  const NAMES = {
+    brown: 'Brown Noise', pink: 'Pembe Gürültü', gamma40: '40Hz Binaural', theta: '6Hz Theta',
+    ambient: 'Sakin Ambient', rain: 'Yağmur', ocean: 'Okyanus', fire: 'Şömine', piano: 'Piyano',
+    symphony: 'Senfoni', lofi: 'Lo-Fi', forest: 'Orman', city: 'Şehir'
+  };
 
-  const audio = new Audio();
-  audio.preload = 'auto';
-  audio.loop = true;
-  let loop = true;
+  const FADE_IN = 2.2;    // sn: ses yavaşça açılır
+  const FADE_OUT = 1.6;   // sn: ses yavaşça kapanır / çapraz geçiş
+  const LOOP_XF = 4;      // sn: dosya döngüsünde çapraz geçiş süresi
+
   const LSK = 'on-music-v1';
   const pref = (() => { try { return JSON.parse(localStorage.getItem(LSK) || '{}') || {}; } catch { return {}; } })();
   const savePref = () => { try { localStorage.setItem(LSK, JSON.stringify(pref)); } catch {} };
   let vol = typeof pref.vol === 'number' ? Math.min(1, Math.max(0, pref.vol)) : (parseFloat($('mp3Vol').value) || 0.6);
   $('mp3Vol').value = vol;
-  audio.volume = vol;
+  const volGain = v => v * v; // kulağa doğal gelen ses eğrisi
 
+  let loop = true;
   let queue = [];          // kullanıcı MP3 listesi [{name,url}]
   let qi = 0;
-  let mode = 'none';       // none | file | synth
-  let synth = null;        // {ctx, gain, stop()}
+  let voice = null;        // şu an çalan ses
   let activePreset = null;
 
   const fmt = s => { s = Math.max(0, s | 0); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
   const setTrack = t => { $('mp3Track').textContent = t || 'Seçim yapılmadı'; const n = $('mp3Name'); if (n) { n.textContent = t ? t.slice(0, 14) : ''; n.hidden = !t; } };
+  const toast = msg => window.ON?.app?.toast?.(msg);
 
-  function refreshUI() {
-    const playing = mode === 'synth' ? !!synth : (mode === 'file' && !audio.paused);
-    btn.classList.toggle('playing', playing);
-    $('mp3Play').disabled = mode === 'none';
-    $('mp3Play').textContent = playing ? 'Duraklat' : 'Oynat';
-    const seekable = mode === 'file';
-    ['mp3Seek', 'mp3Rew', 'mp3Fwd'].forEach(id => { $(id).disabled = !seekable; });
-    $('mp3Next').hidden = queue.length < 2 || activePreset !== null;
-    pop.querySelectorAll('[data-snd]').forEach(b => b.classList.toggle('active-snd', b.dataset.snd === activePreset));
-    const lb = $('mp3Last');
-    if (lb) { const show = mode === 'none' && pref.last && NAMES[pref.last]; lb.hidden = !show; if (show) lb.textContent = '▶ Son çalan: ' + NAMES[pref.last]; }
-    window.dispatchEvent(new CustomEvent('on-music-change'));
-  }
-
-  /* ---------- Web Audio sesleri ---------- */
-  function stopSynth() {
-    if (!synth) return;
-    try { synth.stop(); } catch {}
-    try { synth.ctx.close(); } catch {}
-    synth = null;
-  }
-  function noiseBuffer(ctx, type) {
-    const len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    if (type === 'brown') { let last = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } }
-    else for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    return buf;
-  }
-  function startSynth(kind) {
+  /* =========================================================
+     Ses motoru: tek AudioContext → ana ses → limiter → hoparlör
+     ========================================================= */
+  let ctx = null, master = null, idleTimer = 0;
+  function ensureCtx() {
+    if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('Tarayıcı Web Audio desteklemiyor');
-    const ctx = new AC();
-    const gain = ctx.createGain(); gain.gain.value = vol; gain.connect(ctx.destination);
-    const nodes = [];
-    if (kind === 'brown' || kind === 'rain') {
-      const src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx, kind); src.loop = true;
-      if (kind === 'rain') {
-        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
-        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;
-        src.connect(hp); hp.connect(lp); lp.connect(gain);
-        gain.gain.value = vol * 0.6;
-      } else src.connect(gain);
-      src.start(); nodes.push(src);
-    } else {
-      const [fl, fr] = kind === 'gamma40' ? [200, 240] : [200, 206];
-      const merger = ctx.createChannelMerger(2);
-      [fl, fr].forEach((f, i) => {
-        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
-        const g = ctx.createGain(); g.gain.value = 0.35;
-        o.connect(g); g.connect(merger, 0, i); o.start(); nodes.push(o);
-      });
-      merger.connect(gain);
-    }
-    synth = { ctx, gain, kind, stop() { nodes.forEach(n => { try { n.stop(); } catch {} }); } };
-    return ctx.resume ? ctx.resume() : Promise.resolve();
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = volGain(vol);
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -9;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.3;
+    master.connect(limiter);
+    limiter.connect(ctx.destination);
+    return ctx;
+  }
+  async function wake() {
+    ensureCtx();
+    clearTimeout(idleTimer);
+    if (ctx.state !== 'running') { try { await ctx.resume(); } catch {} }
+  }
+  function sleepSoon() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (!voice && ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }, (FADE_OUT + 1) * 1000);
   }
 
-  function stopAll() {
-    stopSynth();
-    audio.pause();
+  function ramp(param, to, sec) {
+    const t = ctx.currentTime;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(param.value, t);
+    param.linearRampToValueAtTime(to, t + Math.max(0.02, sec));
+  }
+  const filt = (type, f, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; if (q != null) n.Q.value = q; return n; };
+  const gainNode = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const chain = (...ns) => { for (let i = 0; i < ns.length - 1; i++) ns[i].connect(ns[i + 1]); return ns[ns.length - 1]; };
+  function lfo(rate, depth, target) {
+    const o = ctx.createOscillator(); o.frequency.value = rate;
+    const g = gainNode(depth); o.connect(g); g.connect(target); o.start();
+    return o;
+  }
+
+  /* ---------- Dikişsiz, stereo gürültü tamponları ---------- */
+  const bufCache = {};
+  // Tamponun sonu başına eşit güçlü çapraz geçişle eklenir: döngü noktasında süreksizlik (tık) olmaz.
+  function seamless(seconds, gen, targetRms) {
+    const sr = ctx.sampleRate, N = Math.floor(seconds * sr), F = Math.floor(1.5 * sr);
+    const buf = ctx.createBuffer(2, N, sr);
+    for (let c = 0; c < 2; c++) {
+      const x = new Float32Array(N + F); gen(x, sr);
+      const y = buf.getChannelData(c);
+      for (let i = F; i < N; i++) y[i] = x[i];
+      for (let i = 0; i < F; i++) { const t = (i / F) * Math.PI / 2; y[i] = x[i] * Math.sin(t) + x[N + i] * Math.cos(t); }
+      let s = 0; for (let i = 0; i < N; i++) s += y[i] * y[i];
+      const k = targetRms / (Math.sqrt(s / N) || 1);
+      for (let i = 0; i < N; i++) y[i] *= k;
+    }
+    return buf;
+  }
+  const WARM = 8000;
+  function genWhite(x) { for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1; }
+  function genPink(x) { // Paul Kellett filtresi
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = -WARM; i < x.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759;
+      b2 = 0.96900 * b2 + w * 0.1538520; b3 = 0.86650 * b3 + w * 0.3104856;
+      b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+      const v = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926;
+      if (i >= 0) x[i] = v;
+    }
+  }
+  function genBrown(x) {
+    let last = 0, dc = 0;
+    for (let i = -WARM; i < x.length; i++) {
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      dc += (last - dc) * 0.0005; // çok yavaş kaymayı (DC) temizle
+      if (i >= 0) x[i] = last - dc;
+    }
+  }
+  function genDrops(x, sr) { // yağmur damlaları: kısa, sönümlenen tıpırtılar
+    const count = Math.floor((x.length / sr) * 38);
+    for (let k = 0; k < count; k++) {
+      const at = Math.floor(Math.random() * x.length), amp = 0.15 + 0.85 * Math.pow(Math.random(), 2.5);
+      const d = sr * (0.002 + 0.006 * Math.random());
+      for (let j = 0; j < d * 5 && at + j < x.length; j++) x[at + j] += amp * (Math.random() * 2 - 1) * Math.exp(-j / d);
+    }
+  }
+  function getBuf(type) {
+    if (bufCache[type]) return bufCache[type];
+    const gens = { white: genWhite, pink: genPink, brown: genBrown, drops: genDrops };
+    return (bufCache[type] = seamless(type === 'drops' ? 9 : 12, gens[type], 0.12));
+  }
+  function noise(type, rate = 1) {
+    const s = ctx.createBufferSource(); s.buffer = getBuf(type); s.loop = true; s.playbackRate.value = rate;
+    s.start(0, Math.random() * s.buffer.duration);
+    return s;
+  }
+  let irBuf = null;
+  function reverb() { // ambient için yumuşak, geniş yankı
+    if (!irBuf) {
+      const sr = ctx.sampleRate, len = Math.floor(sr * 3.2);
+      irBuf = ctx.createBuffer(2, len, sr);
+      for (let c = 0; c < 2; c++) { const d = irBuf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3) * 0.5; }
+    }
+    const cv = ctx.createConvolver(); cv.buffer = irBuf; return cv;
+  }
+
+  /* ---------- Üretilen sesler ---------- */
+  const SYNTHS = {
+    brown(out) {
+      const s = noise('brown');
+      chain(s, filt('highpass', 30), filt('lowpass', 650, 0.5), gainNode(0.8), out);
+      return [s];
+    },
+    pink(out) {
+      const s = noise('pink');
+      chain(s, filt('highpass', 40), filt('lowpass', 4200, 0.5), gainNode(0.7), out);
+      return [s];
+    },
+    rain(out) {
+      const bed = noise('pink'), drops = noise('drops'), rumble = noise('brown', 0.9);
+      const bedG = gainNode(0.55);
+      chain(bed, filt('highpass', 280), filt('lowpass', 3600, 0.4), bedG, out);
+      chain(drops, filt('bandpass', 2400, 0.7), filt('lowpass', 6000), gainNode(0.28), out);
+      chain(rumble, filt('lowpass', 220), gainNode(0.5), out);
+      const l = lfo(0.11, 0.1, bedG.gain); // yağmur yoğunluğunda hafif dalgalanma
+      return [bed, drops, rumble, l];
+    },
+    ocean(out) {
+      const body = noise('brown'), foam = noise('pink', 0.97);
+      const lp = filt('lowpass', 520, 0.6), bodyG = gainNode(0.55);
+      chain(body, filt('highpass', 35), lp, bodyG, out);
+      const foamG = gainNode(0.09);
+      chain(foam, filt('highpass', 900), filt('lowpass', 5200, 0.4), foamG, out);
+      // ~12 sn'lik dalgalar: iki yavaş LFO düzensiz, doğal bir ritim verir
+      const l1 = lfo(0.083, 340, lp.frequency), l2 = lfo(0.037, 160, lp.frequency);
+      const l3 = lfo(0.083, 0.33, bodyG.gain), l4 = lfo(0.083, 0.075, foamG.gain), l5 = lfo(0.037, 0.11, bodyG.gain);
+      return [body, foam, l1, l2, l3, l4, l5];
+    },
+    ambient(out) {
+      // Yavaşça değişen yumuşak akorlar (Am9 → Fmaj7 → C → G6) + geniş yankı
+      const CH = [[110, 164.81, 246.94, 261.63, 329.63], [87.31, 130.81, 220, 261.63, 329.63], [130.81, 196, 246.94, 329.63, 392], [98, 146.83, 246.94, 293.66, 329.63]];
+      const tone = filt('lowpass', 1300, 0.3), dry = gainNode(0.29), wet = gainNode(0.4), rv = reverb();
+      tone.connect(dry); dry.connect(out); tone.connect(rv); rv.connect(wet); wet.connect(out);
+      const nodes = [], oscs = [];
+      CH[0].forEach((f, i) => {
+        const vg = gainNode(0.07);
+        vg.connect(tone);
+        [[-5, 'sine', 1], [5, 'triangle', 0.45]].forEach(([cents, type, lvl]) => {
+          const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = cents;
+          const g = gainNode(lvl); o.connect(g); g.connect(vg); o.start(); nodes.push(o); oscs.push([o, i]);
+        });
+        nodes.push(lfo(0.04 + i * 0.013, 0.035, vg.gain)); // her ses kendi temposunda nefes alır
+      });
+      let ci = 0;
+      const timer = setInterval(() => {
+        ci = (ci + 1) % CH.length;
+        const t = ctx.currentTime;
+        oscs.forEach(([o, i]) => o.frequency.setTargetAtTime(CH[ci][i], t, 1.6));
+      }, 15000);
+      nodes.cleanup = () => clearInterval(timer);
+      return nodes;
+    },
+    gamma40(out) { return binaural(out, 200, 240); },
+    theta(out) { return binaural(out, 200, 206); }
+  };
+  function binaural(out, fl, fr) {
+    const merger = ctx.createChannelMerger(2), nodes = [];
+    [fl, fr].forEach((f, i) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = gainNode(0.11); o.connect(g); g.connect(merger, 0, i); o.start(); nodes.push(o);
+    });
+    merger.connect(out);
+    // Saf tonun yorucu etkisini yumuşatan hafif pembe gürültü yatağı
+    const bed = noise('pink'); chain(bed, filt('lowpass', 1500, 0.4), gainNode(0.15), out); nodes.push(bed);
+    return nodes;
+  }
+
+  function makeSynthVoice(kind) {
+    const out = gainNode(0); out.connect(master);
+    const nodes = SYNTHS[kind](out);
+    return {
+      kind: 'synth', out, paused: false,
+      dispose() { nodes.forEach(n => { try { n.stop(); } catch {} }); nodes.cleanup?.(); try { out.disconnect(); } catch {} }
+    };
+  }
+
+  /* ---------- Dosya sesi: iki oynatıcı arasında çapraz geçişli döngü ---------- */
+  function makeFileVoice(first, getNext, onSwap) {
+    const out = gainNode(0); out.connect(master);
+    const els = [0, 1].map(() => {
+      const a = new Audio(); a.preload = 'auto';
+      const g = gainNode(0);
+      ctx.createMediaElementSource(a).connect(g); g.connect(out);
+      return { a, g, item: null };
+    });
+    let cur = 0, xfading = false, pending = null, disposed = false;
+    const v = {
+      kind: 'file', out, paused: false,
+      el: () => els[cur].a,
+      async start() {
+        const e = els[cur]; e.item = first; e.a.src = first.url; e.g.gain.value = 1;
+        await e.a.play();
+      },
+      pause() {
+        v.paused = true; ramp(out.gain, 0, 0.35);
+        setTimeout(() => { if (v.paused) els.forEach(e => e.a.pause()); }, 380);
+      },
+      async resume() {
+        v.paused = false;
+        const plays = [els[cur].a.play()];
+        if (xfading) plays.push(els[1 - cur].a.play());
+        await Promise.all(plays);
+        ramp(out.gain, 1, 0.6);
+      },
+      dispose() {
+        disposed = true; clearInterval(tick);
+        els.forEach(e => { e.a.pause(); e.a.removeAttribute('src'); try { e.a.load(); } catch {} });
+        try { out.disconnect(); } catch {}
+      }
+    };
+    const tick = setInterval(() => {
+      if (disposed || v.paused || xfading) return;
+      const e = els[cur], a = e.a, d = a.duration;
+      if (!d || !isFinite(d) || d < LOOP_XF * 3 || a.paused) return;
+      const left = d - (e.item?.tail || 0) - a.currentTime;
+      if (left <= LOOP_XF + 8 && !pending) {          // sıradakini önceden yükle
+        pending = getNext();
+        if (pending) { const o = els[1 - cur]; o.item = pending; if (o.a.src !== new URL(pending.url, location.href).href) o.a.src = pending.url; o.a.preload = 'auto'; o.a.load(); }
+      }
+      if (left <= LOOP_XF && pending) {               // çapraz geçiş
+        xfading = true;
+        const o = els[1 - cur];
+        o.a.currentTime = 0; o.g.gain.value = 0;
+        o.a.play().catch(() => {});
+        ramp(o.g.gain, 1, LOOP_XF); ramp(e.g.gain, 0, LOOP_XF);
+        cur = 1 - cur; pending = null;
+        onSwap(o.item);
+        setTimeout(() => { if (!disposed) { e.a.pause(); xfading = false; } }, LOOP_XF * 1000 + 100);
+      }
+    }, 200);
+    els.forEach((e, i) => {
+      e.a.addEventListener('ended', () => { if (i === cur && !xfading && voice === v) stopPlayback(); });
+      e.a.addEventListener('error', () => {
+        if (voice !== v || i !== cur) return;
+        toast('Ses dosyası bulunamadı veya açılamadı'); stopPlayback();
+      });
+    });
+    return v;
+  }
+
+  /* ---------- Sesler arası yumuşak geçiş ---------- */
+  function retire(v, sec = FADE_OUT) {
+    if (!v) return;
+    try { ramp(v.out.gain, 0, sec); } catch {}
+    setTimeout(() => { try { v.dispose(); } catch {} }, sec * 1000 + 150);
+  }
+  async function switchTo(make) {
+    await wake();
+    const old = voice;
+    const v = make();
+    voice = v;
+    retire(old);
+    if (v.start) await v.start();
+    ramp(v.out.gain, 1, old ? FADE_OUT : FADE_IN);
+    return v;
+  }
+
+  function stopPlayback() {
+    if (voice) retire(voice, voice.paused ? 0.05 : FADE_OUT);
+    voice = null; activePreset = null; setTrack(''); sleepSoon(); refreshUI();
   }
 
   async function playPreset(key) {
-    if (activePreset === key && (synth || !audio.paused)) { stopAll(); mode = 'none'; activePreset = null; setTrack(''); refreshUI(); return; }
-    stopAll();
+    if (activePreset === key && voice && !voice.paused) { stopPlayback(); return; }
+    if (!FILES[key] && !SYNTHS[key]) return;
     activePreset = key;
     setTrack(NAMES[key] || key);
     try {
       if (FILES[key]) {
-        mode = 'file';
-        audio.loop = true;
-        audio.src = encodeURI(FILES[key]);
-        await audio.play();
+        const item = { name: NAMES[key], url: FILES[key], tail: TAIL[key] || 0 };
+        await switchTo(() => makeFileVoice(item, () => item, () => {}));
       } else {
-        mode = 'synth';
-        await startSynth(key);
+        await switchTo(() => makeSynthVoice(key));
       }
       pref.last = key; savePref();
     } catch (err) {
-      mode = 'none'; activePreset = null; setTrack('');
-      window.ON?.app?.toast?.('Ses çalınamadı: ' + (err.message || err));
+      if (activePreset === key) { if (voice) retire(voice, 0.05); voice = null; activePreset = null; setTrack(''); }
+      toast('Ses çalınamadı: ' + (err.message || err));
     }
     refreshUI();
   }
 
   async function playQueue(i) {
     if (!queue.length) return;
-    stopAll(); qi = (i + queue.length) % queue.length;
-    activePreset = null; mode = 'file';
-    audio.loop = queue.length === 1 && loop;
-    audio.src = queue[qi].url;
+    qi = (i + queue.length) % queue.length;
+    activePreset = null;
     setTrack(queue[qi].name);
-    try { await audio.play(); } catch (err) { window.ON?.app?.toast?.('MP3 çalınamadı: ' + (err.message || err)); }
+    let nextIdx = qi;
+    const getNext = () => {
+      if (queue.length === 1) return loop ? queue[0] : null;
+      nextIdx = (qi + 1) % queue.length;
+      return queue[nextIdx];
+    };
+    const onSwap = item => { qi = queue.indexOf(item); if (qi < 0) qi = 0; setTrack(item.name); refreshUI(); };
+    try { await switchTo(() => makeFileVoice(queue[qi], getNext, onSwap)); }
+    catch (err) { toast('MP3 çalınamadı: ' + (err.message || err)); stopPlayback(); }
     refreshUI();
   }
 
   function setVol(v) {
     vol = Math.min(1, Math.max(0, v));
-    audio.volume = vol;
-    if (synth) synth.gain.gain.value = synth.kind === 'rain' ? vol * 0.6 : vol;
+    if (ctx && master) ramp(master.gain, volGain(vol), 0.08);
     const r = $('mp3Vol'); if (r && Number(r.value) !== vol) r.value = vol;
     pref.vol = vol; savePref();
   }
-  function stopPlayback() {
-    stopAll(); mode = 'none'; activePreset = null; setTrack(''); refreshUI();
+
+  /* ---------- Arayüz ---------- */
+  function refreshUI() {
+    const playing = !!voice && !voice.paused;
+    btn.classList.toggle('playing', playing);
+    $('mp3Play').disabled = !voice;
+    $('mp3Play').textContent = playing ? (voice.kind === 'synth' ? 'Durdur' : 'Duraklat') : 'Oynat';
+    const seekable = voice?.kind === 'file';
+    ['mp3Seek', 'mp3Rew', 'mp3Fwd'].forEach(id => { $(id).disabled = !seekable; });
+    $('mp3Next').hidden = queue.length < 2 || activePreset !== null;
+    pop.querySelectorAll('[data-snd]').forEach(b => b.classList.toggle('active-snd', b.dataset.snd === activePreset));
+    const lb = $('mp3Last');
+    if (lb) { const show = !voice && pref.last && NAMES[pref.last]; lb.hidden = !show; if (show) lb.textContent = '▶ Son çalan: ' + NAMES[pref.last]; }
+    window.dispatchEvent(new CustomEvent('on-music-change'));
   }
 
-  /* ---------- Olaylar ---------- */
   btn.addEventListener('click', e => {
     e.stopPropagation();
     const opening = pop.hidden;
@@ -166,56 +410,53 @@
   $('mp3In').addEventListener('change', e => {
     const files = [...(e.target.files || [])];
     if (!files.length) return;
-    queue.forEach(q => URL.revokeObjectURL(q.url));
+    const old = queue;
     queue = files.map(f => ({ name: f.name.replace(/\.[^.]+$/, ''), url: URL.createObjectURL(f) }));
+    setTimeout(() => old.forEach(q => URL.revokeObjectURL(q.url)), (FADE_OUT + 1) * 1000);
     e.target.value = '';
     playQueue(0);
   });
 
   $('mp3Play').addEventListener('click', async () => {
-    if (mode === 'synth') { stopSynth(); mode = 'none'; activePreset = null; setTrack(''); refreshUI(); return; }
-    if (mode === 'file') { if (audio.paused) { try { await audio.play(); } catch {} } else audio.pause(); refreshUI(); }
+    if (!voice) return;
+    if (voice.kind === 'synth') { stopPlayback(); return; }
+    try { if (voice.paused) { await wake(); await voice.resume(); } else voice.pause(); } catch {}
+    refreshUI();
   });
   $('mp3Next').addEventListener('click', () => playQueue(qi + 1));
-  $('mp3Rew').addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 10); });
-  $('mp3Fwd').addEventListener('click', () => { audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + 10); });
+  $('mp3Rew').addEventListener('click', () => { const a = voice?.el?.(); if (a) a.currentTime = Math.max(0, a.currentTime - 10); });
+  $('mp3Fwd').addEventListener('click', () => { const a = voice?.el?.(); if (a) a.currentTime = Math.min((a.duration || 1e9) - 0.5, a.currentTime + 10); });
 
   const seek = $('mp3Seek');
   let seeking = false;
-  seek.addEventListener('input', () => { seeking = true; if (audio.duration) audio.currentTime = (seek.value / 100) * audio.duration; });
+  seek.addEventListener('input', () => { seeking = true; const a = voice?.el?.(); if (a?.duration) a.currentTime = (seek.value / 100) * a.duration; });
   seek.addEventListener('change', () => { seeking = false; });
-  audio.addEventListener('timeupdate', () => {
-    $('mp3CurTime').textContent = fmt(audio.currentTime);
-    $('mp3DurTime').textContent = fmt(audio.duration || 0);
-    if (!seeking && audio.duration) seek.value = (audio.currentTime / audio.duration) * 100;
-  });
-  audio.addEventListener('play', refreshUI);
-  audio.addEventListener('pause', refreshUI);
-  audio.addEventListener('ended', () => { if (queue.length > 1 && activePreset === null) playQueue(qi + 1); else refreshUI(); });
-  audio.addEventListener('error', () => {
-    if (mode === 'file') { window.ON?.app?.toast?.('Ses dosyası bulunamadı veya açılamadı'); mode = 'none'; activePreset = null; setTrack(''); refreshUI(); }
-  });
+  setInterval(() => {
+    if (pop.hidden) return;
+    const a = voice?.el?.();
+    $('mp3CurTime').textContent = fmt(a ? a.currentTime : 0);
+    $('mp3DurTime').textContent = fmt(a && isFinite(a.duration) ? a.duration : 0);
+    if (!seeking) seek.value = a && a.duration ? (a.currentTime / a.duration) * 100 : 0;
+  }, 500);
 
-  $('mp3Vol').addEventListener('input', e => {
-    setVol(parseFloat(e.target.value) || 0);
-  });
+  $('mp3Vol').addEventListener('input', e => setVol(parseFloat(e.target.value) || 0));
   $('mp3Loop').addEventListener('click', () => {
     loop = !loop;
     $('mp3Loop').textContent = 'Döngü: ' + (loop ? 'Açık' : 'Kapalı');
-    audio.loop = activePreset ? true : (queue.length === 1 && loop);
   });
 
   document.addEventListener('pointerdown', e => {
     if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) pop.hidden = true;
   });
+
   /* ---------- Ayarlar ve sayaç bağlantısı ---------- */
   $('mp3AutoStart').checked = !!pref.autoStart;
   $('mp3AutoStop').checked = pref.autoStop !== false;
   $('mp3AutoStart').addEventListener('change', e => { pref.autoStart = e.target.checked; savePref(); });
   $('mp3AutoStop').addEventListener('change', e => { pref.autoStop = e.target.checked; savePref(); });
   $('mp3Last').addEventListener('click', () => { if (pref.last) playPreset(pref.last); });
-  window.addEventListener('on-timer-start', () => { if (pref.autoStart && pref.last && mode === 'none') playPreset(pref.last); });
-  window.addEventListener('on-timer-done', () => { if (pref.autoStop !== false && mode !== 'none') stopPlayback(); });
+  window.addEventListener('on-timer-start', () => { if (pref.autoStart && pref.last && !voice) playPreset(pref.last); });
+  window.addEventListener('on-timer-done', () => { if (pref.autoStop !== false && voice) stopPlayback(); });
 
   /* ---------- Diğer dosyalar için küçük API ---------- */
   const ON = window.ON || (window.ON = {});

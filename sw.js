@@ -45,6 +45,8 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
   if (url.hostname.includes('generativelanguage.googleapis.com')) return;
+  // Ses/video dosyaları parça parça (Range) istenir; araya girmek Safari'de çalmayı bozar.
+  if (req.headers.has('range') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(url.pathname)) return;
 
   const isCodeOrDoc =
     req.mode === 'navigate' ||
