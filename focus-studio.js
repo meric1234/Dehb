@@ -120,44 +120,5 @@
     if (barrelEraserActive) restorePreviousPen();
   }, true);
 
-  /* =========================================================
-     5. GEMINI API KOTA (429 / 503) AKILLI YEDEKLEME KORUMASI
-     (ON.gemini zaten kendi canlı model keşfini yönetiyorsa
-      çift istek atmamak için yalnızca harici çağrıları korur)
-     ========================================================= */
-  const SAFE_FALLBACK_MODELS = [
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-flash-latest'
-  ];
-
-  const originalFetch = window.fetch.bind(window);
-  window.fetch = async (input, init) => {
-    const urlStr = typeof input === 'string' ? input : input?.url || '';
-    const isGeminiCall =
-      urlStr.includes('generativelanguage.googleapis.com') &&
-      urlStr.includes(':generateContent');
-
-    // ON.gemini kendi gelişmiş kuyruk ve canlı model keşfine sahipse araya girme
-    if (!isGeminiCall || (window.ON && window.ON.AI && window.ON.AI.busy)) {
-      return originalFetch(input, init);
-    }
-
-    let response = await originalFetch(input, init);
-    if (response.status !== 429 && response.status !== 503) {
-      return response;
-    }
-
-    for (const model of SAFE_FALLBACK_MODELS) {
-      const nextUrl = urlStr.replace(/\/models\/[^:?]+:generateContent/, `/models/${model}:generateContent`);
-      if (nextUrl === urlStr) continue;
-
-      showToast(`Model yoğun, yedek modele geçiliyor: ${model}`, 2200);
-      response = await originalFetch(nextUrl, init);
-      if (response.ok) return response;
-      if (response.status !== 429 && response.status !== 503) return response;
-    }
-
-    return response;
-  };
+  /* Gemini 429/503 yedek model mantığı core.js -> ON.geminiFetch içine taşındı. */
 })();

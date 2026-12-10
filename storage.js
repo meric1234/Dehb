@@ -340,6 +340,9 @@ window.ON = window.ON || {};
       onProgress(`${name} hazırlanıyor…`);
       out[name] = await toPlain(await Store.all(name));
     }
+    const prefs = {};
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('on-')) prefs[k] = localStorage.getItem(k); } } catch {}
+    out.prefs = prefs;
     onProgress('Sıkıştırılıyor…');
     const { data } = await gzip(enc.encode(JSON.stringify(out)));
     return new Blob([data], { type: 'application/octet-stream' });
@@ -358,6 +361,9 @@ window.ON = window.ON || {};
     for (const name of ['pdfs', 'assets', 'pages', 'notebooks']) {
       onProgress(`${name} yükleniyor…`);
       if (data[name]?.length) await Store.putMany(name, data[name]);
+    }
+    if (data.prefs && typeof data.prefs === 'object') {
+      try { for (const [k, v] of Object.entries(data.prefs)) if (k.startsWith('on-') && typeof v === 'string') localStorage.setItem(k, v); } catch {}
     }
     return { notebooks: data.notebooks?.length || 0 };
   };

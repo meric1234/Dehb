@@ -16,49 +16,8 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const now = () => performance.now();
 
-  /* ================= İkonlar ================= */
-  const ICONS = {
-    ballpoint: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
-    fountain: '<path d="M14 4l6 6-8 8-5 1 1-5z"/><path d="M7 19l-3 2 1-4"/><circle cx="13.5" cy="10.5" r="1.3"/>',
-    pencil: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M5 16l3 3"/><path d="M15 6l3 3"/><path d="M4 20l1.5-1.5"/>',
-    highlighter: '<path d="M9 15l-3 5h6"/><path d="M9 15l8-8 3 3-8 8z"/><path d="M14 6l4 4"/>',
-    eraser: '<path d="M8 20h12"/><path d="M4 15l9-9 6 6-7 7H8z"/>',
-    lasso: '<path d="M8 17.5C5.5 16.5 4 14.6 4 12.5 4 8.9 7.6 6 12 6s8 2.9 8 6.5-3.6 6.5-8 6.5c-1.1 0-2.1-.2-3-.5"/><path d="M9 17.5c-1 1.6-.4 3.5 2 3.5"/>',
-    laser: '<circle cx="12" cy="12" r="2.6"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
-    textsel: '<path d="M9 4h6M9 20h6M12 4v16"/><path d="M5 9h2M5 15h2M17 9h2M17 15h2"/>',
-    insert: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
-    text: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
-    image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 8"/>',
-    palette: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
-    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
-    redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
-    chevL: '<path d="M15 6l-6 6 6 6"/>',
-    caret: '<path d="M9 6l6 6-6 6"/>',
-    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
-    study: '<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 7h6M9 11h4"/>',
-    paper: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8"/>',
-    export: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-    zen: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
-    close: '<path d="M6 6l12 12M18 6L6 18"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-    pages: '<rect x="4" y="3" width="7" height="9" rx="1"/><rect x="13" y="3" width="7" height="9" rx="1"/><rect x="4" y="14" width="7" height="7" rx="1"/><rect x="13" y="14" width="7" height="7" rx="1"/>',
-    toc: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
-    pin: '<path d="M12 17v5M6 17h12l-2-4V5H8v8z"/>',
-    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
-    notebook: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18"/>'
-  };
-  const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
-  ON.icon = icon;
-  const fillIcons = (root = document) => root.querySelectorAll('[data-icon]').forEach(el => {
-    if (!el.querySelector(':scope > svg')) el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
-  });
+  const icon = (...a) => ON.icon(...a);
+  const fillIcons = (...a) => ON.fillIcons(...a);
 
   /* ================= Uygulama durumu ================= */
   const stage = $('stage'), world = $('world'), worldTop = $('worldTop');
@@ -453,7 +412,7 @@
     if (dirtyPages.size || metaDirty) scheduleSave();
   }
   app.saveNow = saveNow;
-  addEventListener('pagehide', () => { saveNow(); FocusAudio.stop(); });
+  addEventListener('pagehide', () => { saveNow(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
   /* ================= Kütüphane ================= */
@@ -545,6 +504,7 @@
     nb.objects = nb.objects || []; nb.cards = nb.cards || [];
     showEmpty(false);
     LS.set('on-nb', id);
+    ON.notifyNotebookChange?.(app.nb);
     if (nb.folderId !== app.folderId) { app.folderId = nb.folderId; LS.set('on-folder', nb.folderId); }
     relayout();
     if (nb.pdfHash) {
@@ -1831,296 +1791,7 @@
     clampPan(); applyCamera(); refreshAfterZoom();
   }, { passive: false });
 
-  /* ================= Odak Sayacı, Kronometre & Odak Sesleri ================= */
-  const FocusAudio = (() => {
-    let ctx = null, gain = null, srcNode = null, oscA = null, oscB = null;
-    const state = Object.assign({ mode: 'off', vol: 0.35 }, LS.get('on-focus-audio', {}));
-    const save = () => LS.set('on-focus-audio', state);
-
-    function ensureCtx() {
-      if (!ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return null;
-        ctx = new AC();
-      }
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      return ctx;
-    }
-
-    function stopNodes() {
-      try { srcNode && srcNode.stop(); } catch {}
-      try { srcNode && srcNode.disconnect(); } catch {}
-      try { oscA && oscA.stop(); } catch {}
-      try { oscB && oscB.stop(); } catch {}
-      srcNode = oscA = oscB = null;
-    }
-
-    function apply(mode = state.mode) {
-      state.mode = mode;
-      save();
-      stopNodes();
-      if (mode === 'off') return;
-      const c = ensureCtx();
-      if (!c) return;
-      gain = c.createGain();
-      gain.gain.value = state.vol * (mode === 'gamma' ? 0.14 : 0.35);
-      gain.connect(c.destination);
-
-      if (mode === 'brown' || mode === 'rain') {
-        const len = c.sampleRate * 3;
-        const buf = c.createBuffer(1, len, c.sampleRate);
-        const out = buf.getChannelData(0);
-        if (mode === 'brown') {
-          let last = 0;
-          for (let i = 0; i < len; i++) {
-            const w = Math.random() * 2 - 1;
-            out[i] = (last + 0.02 * w) / 1.02;
-            last = out[i];
-            out[i] *= 3.2;
-          }
-        } else {
-          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-          for (let i = 0; i < len; i++) {
-            const w = Math.random() * 2 - 1;
-            b0 = 0.99886 * b0 + w * 0.0555179;
-            b1 = 0.99332 * b1 + w * 0.0750759;
-            b2 = 0.96900 * b2 + w * 0.1538520;
-            b3 = 0.86650 * b3 + w * 0.3104856;
-            b4 = 0.55000 * b4 + w * 0.5329522;
-            b5 = -0.7616 * b5 - w * 0.0168980;
-            out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.08;
-            b6 = w * 0.115926;
-          }
-        }
-        const filter = c.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = mode === 'brown' ? 320 : 1400;
-        srcNode = c.createBufferSource();
-        srcNode.buffer = buf;
-        srcNode.loop = true;
-        srcNode.connect(filter);
-        filter.connect(gain);
-        srcNode.start();
-      } else if (mode === 'gamma') {
-        oscA = c.createOscillator();
-        oscB = c.createOscillator();
-        oscA.type = 'sine'; oscB.type = 'sine';
-        oscA.frequency.value = 200;
-        oscB.frequency.value = 240;
-        oscA.connect(gain); oscB.connect(gain);
-        oscA.start(); oscB.start();
-      }
-    }
-
-    function setVol(v) {
-      state.vol = clamp(v, 0, 1);
-      save();
-      if (gain && ctx) gain.gain.setTargetAtTime(state.vol * (state.mode === 'gamma' ? 0.14 : 0.35), ctx.currentTime, 0.05);
-    }
-
-    function chime() {
-      const c = ensureCtx();
-      if (!c) return;
-      [523.25, 659.25, 783.99].forEach((freq, idx) => {
-        const o = c.createOscillator(), g = c.createGain();
-        o.type = 'sine'; o.frequency.value = freq;
-        const t0 = c.currentTime + idx * 0.14;
-        g.gain.setValueAtTime(0.001, t0);
-        g.gain.exponentialRampToValueAtTime(0.14, t0 + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
-        o.connect(g); g.connect(c.destination);
-        o.start(t0); o.stop(t0 + 0.95);
-      });
-    }
-
-    return { state, apply, setVol, chime, stop: stopNodes };
-  })();
-
-  let timer = LS.get('on-timer', null);
-  let timerTab = timer?.kind === 'sw' ? 'sw' : 'cd';
-  let chimedFor = 0;
-
-  const fmtClock = ms => {
-    const s = Math.max(0, Math.floor(ms / 1000));
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-    const pad = n => String(n).padStart(2, '0');
-    return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
-  };
-
-  function renderTimer() {
-    const btn = $('timerBtn'), bar = $('timerBar')?.firstElementChild;
-    if (!btn) return;
-    btn.classList.remove('done');
-    const txtEl = $('timerTxt');
-    if (!timer) {
-      if (txtEl) txtEl.textContent = '';
-      if (bar) bar.style.width = '0';
-      const liveEl = $('tmLive'); if (liveEl) liveEl.textContent = timerTab === 'sw' ? '00:00' : '25:00';
-      return;
-    }
-    if (timer.kind === 'sw') {
-      const elapsed = timer.paused ? timer.elapsed : (timer.elapsed + (Date.now() - timer.started));
-      const txt = fmtClock(elapsed);
-      if (txtEl) txtEl.textContent = txt;
-      if (bar) bar.style.width = ((elapsed % 3600000) / 36000).toFixed(1) + '%';
-      const liveEl = $('tmLive'); if (liveEl) liveEl.textContent = txt;
-      return;
-    }
-    const left = timer.paused ? timer.rem : (timer.end - Date.now());
-    if (left <= 0) {
-      if (txtEl) txtEl.textContent = 'Mola';
-      btn.classList.add('done');
-      if (bar) bar.style.width = '100%';
-      const liveEl = $('tmLive'); if (liveEl) liveEl.textContent = '00:00';
-      if (chimedFor !== timer.end) {
-        chimedFor = timer.end;
-        FocusAudio.chime();
-        window.dispatchEvent(new CustomEvent('on-timer-done'));
-        app.toast('Odak süresi tamamlandı — kısa bir mola ver', 3200);
-      }
-      return;
-    }
-    const txt = fmtClock(left);
-    if (txtEl) txtEl.textContent = txt;
-    if (bar) bar.style.width = (100 * (1 - left / (timer.total * 60000))).toFixed(1) + '%';
-    const liveEl = $('tmLive'); if (liveEl) liveEl.textContent = txt;
-  }
-
-  function startTimer(min) {
-    min = clamp(Math.round(min) || 25, 1, 180);
-    timer = { kind: 'cd', end: Date.now() + min * 60000, total: min, paused: false };
-    chimedFor = 0;
-    LS.set('on-timer', timer);
-    renderTimer();
-    buildTimerPop();
-    window.dispatchEvent(new CustomEvent('on-timer-start'));
-    app.toast(`${min} dakikalık odak sayacı başladı`);
-  }
-
-  function togglePauseTimer() {
-    if (!timer) {
-      if (timerTab === 'sw') {
-        timer = { kind: 'sw', started: Date.now(), elapsed: 0, paused: false };
-        LS.set('on-timer', timer); renderTimer(); buildTimerPop();
-      } else startTimer(25);
-      return;
-    }
-    if (timer.kind === 'sw') {
-      if (timer.paused) { timer.started = Date.now(); timer.paused = false; }
-      else { timer.elapsed += Date.now() - timer.started; timer.paused = true; }
-    } else {
-      if (timer.paused) { timer.end = Date.now() + timer.rem; timer.paused = false; }
-      else { timer.rem = Math.max(0, timer.end - Date.now()); timer.paused = true; }
-    }
-    LS.set('on-timer', timer);
-    renderTimer();
-    buildTimerPop();
-  }
-
-  function resetTimerAll() {
-    timer = null;
-    LS.set('on-timer', null);
-    renderTimer();
-    buildTimerPop();
-  }
-
-  function buildTimerPop() {
-    const pop = $('timerPop');
-    const isSw = timerTab === 'sw';
-    const running = timer && !timer.paused && (timer.kind === 'sw' || timer.end > Date.now());
-    const curVal = !timer ? (isSw ? '00:00' : '25:00') : (timer.kind === 'sw'
-      ? fmtClock(timer.paused ? timer.elapsed : timer.elapsed + (Date.now() - timer.started))
-      : fmtClock(Math.max(0, timer.paused ? timer.rem : timer.end - Date.now())));
-    const M = window.ON && window.ON.music;
-    const curSnd = M ? M.current() : null;
-    const quickSnd = [['off', 'Sessiz'], ['brown', 'Brown'], ['rain', 'Yağmur'], ['lofi', 'Lo-Fi']];
-
-    pop.style.width = '276px';
-    pop.innerHTML = `
-      <div style="display:flex;gap:4px;margin-bottom:10px;background:rgba(255,255,255,.04);padding:3px;border-radius:10px">
-        <button type="button" data-tmode="cd" style="flex:1;padding:6px;border-radius:8px;font-size:12px;font-weight:600;background:${!isSw ? 'var(--accent,#7B52DB)' : 'transparent'};color:${!isSw ? '#fff' : 'inherit'}">Geri sayım</button>
-        <button type="button" data-tmode="sw" style="flex:1;padding:6px;border-radius:8px;font-size:12px;font-weight:600;background:${isSw ? 'var(--accent,#7B52DB)' : 'transparent'};color:${isSw ? '#fff' : 'inherit'}">Kronometre</button>
-      </div>
-      <div style="text-align:center;padding:6px 0 10px">
-        <div id="tmLive" style="font-variant-numeric:tabular-nums;font-size:28px;font-weight:700;letter-spacing:.03em">${curVal}</div>
-      </div>
-      ${!isSw ? `
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px">
-          ${[15, 25, 45, 60].map(m => `<button type="button" data-min="${m}" style="padding:6px 0;border-radius:8px;border:1px solid var(--line,rgba(255,255,255,.1));font-size:12px;font-weight:600">${m} dk</button>`).join('')}
-        </div>
-        <div style="display:flex;gap:6px;margin-bottom:10px">
-          <input id="tmCustomIn" type="number" min="1" max="180" placeholder="Özel dk" style="flex:1;min-width:0;padding:6px 8px;border-radius:8px;border:1px solid var(--line,rgba(255,255,255,.12));background:rgba(0,0,0,.2);color:inherit;font-size:12px">
-          <button type="button" id="tmCustomGo" style="padding:6px 12px;border-radius:8px;background:var(--accent,#7B52DB);color:#fff;font-size:12px;font-weight:600">Başlat</button>
-        </div>
-      ` : ''}
-      <div style="display:flex;gap:6px;margin-bottom:12px">
-        <button type="button" id="tmToggle" style="flex:1;padding:7px;border-radius:8px;background:var(--accent,#7B52DB);color:#fff;font-size:12px;font-weight:600">${running ? 'Duraklat' : (timer ? 'Devam et' : 'Başlat')}</button>
-        <button type="button" id="timerStop" style="padding:7px 12px;border-radius:8px;border:1px solid var(--line,rgba(255,255,255,.12));font-size:12px">Sıfırla</button>
-      </div>
-      <div style="border-top:1px solid var(--line,rgba(255,255,255,.08));padding-top:10px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;opacity:.75">
-          <span>Odak sesi</span>
-          <button type="button" id="tmMore" style="font-size:11px;opacity:.9;text-decoration:underline">Tüm sesler…</button>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">
-          ${quickSnd.map(([id, lbl]) => { const on = (id === 'off' ? !curSnd : curSnd === id); return `<button type="button" data-msnd="${id}" style="padding:5px 2px;border-radius:7px;font-size:11px;border:1px solid ${on ? 'var(--accent,#7B52DB)' : 'var(--line,rgba(255,255,255,.1))'};background:${on ? 'color-mix(in srgb, var(--accent,#7B52DB) 22%, transparent)' : 'transparent'}">${lbl}</button>`; }).join('')}
-        </div>
-      </div>
-    `;
-  }
-
-  $('timerBtn').onclick = e => {
-    e.stopPropagation();
-    if (timer && timer.kind === 'cd' && !timer.paused && timer.end <= Date.now()) {
-      resetTimerAll();
-      return;
-    }
-    const pop = $('timerPop');
-    const opening = pop.hidden;
-    app.closePanelsExcept('timer');
-    pop.hidden = !opening;
-    if (!pop.hidden) {
-      buildTimerPop();
-      const r = $('timerBtn').getBoundingClientRect();
-      pop.style.top = r.bottom + 8 + 'px';
-      pop.style.left = clamp(r.left - 110, 8, innerWidth - 292) + 'px';
-      pop.style.right = 'auto';
-    }
-  };
-  $('timerPop').addEventListener('pointerdown', e => e.stopPropagation());
-  $('timerPop').onclick = e => {
-    const modeBtn = e.target.closest('[data-tmode]');
-    if (modeBtn) {
-      timerTab = modeBtn.dataset.tmode;
-      if (timer && timer.kind !== timerTab) resetTimerAll();
-      else buildTimerPop();
-      return;
-    }
-    const minBtn = e.target.closest('[data-min]');
-    if (minBtn) { timerTab = 'cd'; startTimer(+minBtn.dataset.min); return; }
-    if (e.target.closest('#tmCustomGo')) {
-      const v = +$('tmCustomIn')?.value;
-      if (v > 0) { timerTab = 'cd'; startTimer(v); }
-      return;
-    }
-    if (e.target.closest('#tmToggle')) { togglePauseTimer(); return; }
-    if (e.target.closest('#timerStop')) { resetTimerAll(); return; }
-    const mBtn = e.target.closest('[data-msnd]');
-    if (mBtn) {
-      const M = window.ON && window.ON.music, k = mBtn.dataset.msnd;
-      if (M) { if (k === 'off') M.stop(); else M.start(k); }
-      setTimeout(buildTimerPop, 60);
-      return;
-    }
-    if (e.target.closest('#tmMore')) {
-      $('timerPop').hidden = true;
-      const M = window.ON && window.ON.music; if (M) M.open();
-      return;
-    }
-  };
-  setInterval(renderTimer, 1000);
-
-  /* ================= Zen modu ================= */
+  /* ================= Zen modu (Zamanlayıcı: timer-ui.js) ================= */
   function setZen(on) {
     $('app').classList.toggle('zen', on);
     $('zenExit').hidden = !on;
@@ -2275,76 +1946,12 @@
   }
   app.renderRegion = renderRegion;
 
-  /* ================= PDF dışa aktarma (jsPDF) ================= */
-  let exportCancel = false, exportScope = 'nb', exportQ = 2;
-  $('exportBtn').onclick = () => {
-    if (!app.nb) return;
-    $('expMsg').textContent = ''; $('expProg').hidden = true; $('expGo').disabled = false;
-    $('expPrint').checked = LS.get('on-exp-print', true);
-    app.openModal('exportDlg');
-  };
-  $('expScope').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; exportScope = b.dataset.v; $('expScope').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
-  $('expQ').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; exportQ = +b.dataset.v; $('expQ').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
-  $('expCancel').onclick = () => { exportCancel = true; app.closeModal('exportDlg'); };
-  $('expPrint').onchange = () => LS.set('on-exp-print', $('expPrint').checked);
-  function regionsOf(data, onlyPage = null) {
-    const nb = data.nb;
-    if (nb.mode !== 'infinite') {
-      return data.layout.map((L, i) => ({ i, rect: { x: L.x, y: L.y, w: L.w, h: L.h } })).filter(r => onlyPage == null || r.i === onlyPage);
-    }
-    let b = null;
-    for (const list of data.pages) for (const s of list) if (s.pts) b = Geo.union(b, s.bbox);
-    for (const o of nb.objects) b = Geo.union(b, { minX: o.x, minY: o.y, maxX: o.x + o.w, maxY: o.y + (o.h || 60) });
-    for (const c of nb.cards) b = Geo.union(b, { minX: c.x, minY: c.y, maxX: c.x + c.w, maxY: c.y + c.h });
-    if (!b) return [];
-    b = Geo.expand(b, 40);
-    const w = Math.max(ON.A4.w, b.maxX - b.minX), h = w * 1.4142, out = [];
-    for (let y = b.minY; y < b.maxY; y += h) out.push({ i: 0, rect: { x: b.minX, y, w, h } });
-    return out;
-  }
-  $('expGo').onclick = async () => {
-    if (!window.jspdf) { $('expMsg').textContent = 'PDF oluşturucu yüklenemedi. İnternet bağlantısını kontrol et.'; return; }
-    exportCancel = false;
-    $('expGo').disabled = true; $('expProg').hidden = false;
-    const bar = $('expProg').firstElementChild, msg = $('expMsg');
-    const print = $('expPrint').checked, cards = $('expCards').checked;
-    await saveNow();
-    let targets;
-    if (exportScope === 'folder') targets = app.notebooks.filter(n => n.folderId === app.nb.folderId).sort((a, b) => a.created - b.created);
-    else targets = [app.nb];
-    const { jsPDF } = window.jspdf;
-    let pdf = null, count = 0;
-    try {
-      for (const nb of targets) {
-        msg.textContent = `“${nb.title}” hazırlanıyor…`;
-        const data = nb.id === app.nb.id ? liveData() : await loadNotebookData(nb);
-        const regs = regionsOf(data, exportScope === 'page' ? currentPage() : null);
-        for (let k = 0; k < regs.length; k++) {
-          if (exportCancel) throw new Error('İptal edildi');
-          const { rect } = regs[k];
-          const scale = Math.min(exportQ, 4000 / Math.max(1, rect.w, rect.h));
-          const canvas = await renderRegion(data, rect, scale, { print, cards });
-          const wpt = rect.w * 0.75, hpt = rect.h * 0.75, ori = wpt > hpt ? 'l' : 'p';
-          if (!pdf) pdf = new jsPDF({ unit: 'pt', format: [wpt, hpt], orientation: ori, compress: true });
-          else pdf.addPage([wpt, hpt], ori);
-          pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, wpt, hpt);
-          canvas.width = canvas.height = 0;
-          count++;
-          bar.style.width = Math.round(100 * (k + 1) / regs.length) + '%';
-          msg.textContent = `“${nb.title}” — sayfa ${k + 1}/${regs.length}`;
-          await new Promise(r => setTimeout(r));
-        }
-        if (data.engine && !data.live) data.engine.destroy();
-      }
-      if (!pdf) { msg.textContent = 'Dışa aktarılacak içerik yok.'; return; }
-      const name = (exportScope === 'folder' ? (app.lib.folders.find(f => f.id === app.nb.folderId)?.name || 'Ders') : app.nb.title).replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80);
-      pdf.setProperties({ title: name, creator: 'Odak Not' });
-      pdf.save(name + '.pdf');
-      msg.textContent = `${count} sayfalık PDF indirildi.`;
-    } catch (err) {
-      msg.textContent = 'Dışa aktarma durdu: ' + (err.message || err);
-    } finally { $('expGo').disabled = false; }
-  };
+  /* ================= PDF dışa aktarma (export-pdf.js) ================= */
+  app.liveData = liveData;
+  app.loadNotebookData = loadNotebookData;
+  app.renderRegion = renderRegion;
+  app.currentPage = currentPage;
+  app.saveNow = saveNow;
 
   /* ================= Kâğıt ve düzen ================= */
   function openPaper() {
@@ -2620,7 +2227,7 @@
     if (matchMedia('(max-width:820px)').matches) $('app').classList.add('side-closed');
     resizeCanvases();
     setTool(['textsel', 'text', 'insert'].includes(tools.tool) ? 'pen' : tools.tool);
-    renderTimer();
+    ON.initModules?.({ app, tools, Store, LS, bus: ON.bus });
     try { await Store.open(); }
     catch (err) { app.toast('Depolama açılamadı: ' + (err.message || err), 8000); return; }
     try { const n = await ON.migrateV1(); if (n) app.toast(`Önceki sürümdeki ${n} notun yeni yapıya taşındı`, 4000); } catch (err) { console.warn('Göç', err); }

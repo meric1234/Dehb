@@ -1,15 +1,19 @@
-const CACHE_NAME = 'odak-not-v13';
+const CACHE_NAME = 'odak-not-v14';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
   './boot-guard.js',
   './storage.js',
+  './icons.js',
+  './core.js',
   './canvas-tools.js',
   './pdf-engine.js',
   './ai-study.js',
   './quiz.js',
   './app.js',
+  './timer-ui.js',
+  './export-pdf.js',
   './graph.js',
   './focus-studio.js',
   './focus-studio.css',
